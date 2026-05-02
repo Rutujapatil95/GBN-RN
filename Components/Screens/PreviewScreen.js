@@ -1,0 +1,207 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  TouchableOpacity,  
+  StyleSheet,
+  Animated,
+  Dimensions,
+  Platform,
+  Text,
+  Share,
+  Alert,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+
+const windowWidth = Dimensions.get('window').width;
+const isSmallScreen = windowWidth < 380;  
+
+const PreviewScreen = ({ html, onClose, company }) => {
+  const [headerAnim] = useState(new Animated.Value(0));
+
+  useEffect(() => {
+    Animated.timing(headerAnim, {
+      toValue: 1,
+      duration: 500,
+      useNativeDriver: true,
+    }).start();
+  }, []);
+
+  const handleBackPress = () => {
+    if (onClose) {
+      onClose();
+    }
+  };
+
+ const shareWebsite = () => {
+  if (!company) {
+    Alert.alert('Please create website first');
+    return;
+  }
+
+  const slug = company
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "");
+
+  const url =
+    Platform.OS === 'android'
+      ? `http://192.168.1.8:5000/site/${slug}` // mobile
+      : `http://localhost:5000/site/${slug}`;   // emulator / web
+
+  Share.share({
+    message: `🌐 Check out my website:\n${url}\n\nBuilt with GBN 🚀`,
+  });
+};
+
+  return (
+    <View style={styles.background}>
+      <View style={styles.container}>
+        <Animated.View
+          style={[
+            styles.header,
+            {
+              opacity: headerAnim,
+              transform: [
+                {
+                  translateY: headerAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-20, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <Text style={styles.title}>Website Preview</Text>
+          <View style={styles.headerButtons}>
+            <TouchableOpacity
+              style={styles.shareButton}
+              onPress={shareWebsite}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.shareButtonText}>🔗 Share</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={handleBackPress}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.closeText}>Back</Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>    
+        <View style={styles.webviewCard}>
+          <WebView
+            originWhitelist={['*']}
+            source={{ html }}
+            style={styles.webview}
+            javaScriptEnabled={true}
+            startInLoadingState={true}
+          />
+        </View>
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  background: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  container: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  header: {
+    paddingTop: Platform.OS === 'android' ? 16 : 14,
+    paddingHorizontal: 18,
+    paddingBottom: 16,
+    backgroundColor: '#ffffff',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  title: {
+    fontSize: isSmallScreen ? 17 : 20,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.4,
+    flex: 1,
+    marginTop : 35,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    marginTop: 34,
+  },
+  shareButton: {
+    backgroundColor: '#0ea5e9',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#0ea5e9',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  shareButtonText: {
+    color: '#ffffff',
+    fontWeight: '800',
+    fontSize: isSmallScreen ? 13 : 14,
+    letterSpacing: 0.1,
+  },
+  closeButton: {
+    backgroundColor: '#2F4F1E',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 12,
+    minWidth: 80,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#2F4F1E',
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  closeText: {
+    color: '#ffffff',
+    fontWeight: '800',
+    fontSize: isSmallScreen ? 14 : 15,
+    letterSpacing: 0.1,
+  },
+  webviewCard: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    margin: 18,
+    marginTop: 0,
+    borderRadius: 22,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  webview: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+  },
+});
+
+export default PreviewScreen;

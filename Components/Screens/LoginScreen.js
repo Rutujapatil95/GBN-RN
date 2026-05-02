@@ -1,0 +1,370 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Image,
+  ImageBackground,
+  StatusBar,
+  Dimensions,
+  Alert,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BASE_URL } from '@env';
+import Icon from 'react-native-vector-icons/Ionicons';
+
+const API_URL = BASE_URL || 'http://192.168.1.8:5001/api/';
+
+const { width, height } = Dimensions.get('window');
+
+const scale = size => (width / 375) * size;
+
+export default function LoginScreen({ navigation }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [secure, setSecure] = useState(true);
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async () => {
+    if (!email.trim() || !password.trim()) {
+      Alert.alert('Error', 'Please enter both email and password');
+      return;
+    }
+
+    // Basic email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      Alert.alert('Error', 'Please enter a valid email address');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      console.log('📤 Sending Login Request...');
+      console.log('👉 URL:', `${API_URL}auth/login`);
+      console.log('👉 Payload:', {
+        email: email.trim(),
+        password: password.trim(),
+      });
+
+      const response = await fetch(`${API_URL}auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password: password.trim(),
+        }),
+      });
+
+      console.log('📥 Raw Response:', response);
+
+      const data = await response.json();
+
+      console.log('✅ API Response Data:', data);
+
+      // ================= SUCCESS =================
+      if (response.ok && data.success) {
+        console.log('🎉 Login Success');
+
+        const user = data?.data?.user || data?.user;
+
+     
+        if (user?.accountStatus === 0) {
+          Alert.alert(
+            'Account Deactivated',
+            'Your account has been deleted or deactivated. Please contact admin.',
+          );
+          return; 
+        }
+        const accessToken = data?.data?.accessToken || data?.accessToken;
+        const refreshToken = data?.data?.refreshToken || data?.refreshToken;
+
+        console.log('👤 User:', user);
+        console.log('🔐 Access Token:', accessToken);
+        console.log('📊 Refresh Token:', refreshToken);   
+
+       
+        if (accessToken) {
+          await AsyncStorage.setItem('accessToken', accessToken);
+          console.log('✅ AccessToken Saved');
+        }
+
+        if (refreshToken) {
+          await AsyncStorage.setItem('refreshToken', refreshToken);
+          console.log('✅ RefreshToken Saved');
+        }
+
+        if (user?._id) {
+          await AsyncStorage.setItem('userId', user._id);
+          console.log('✅ UserID Saved:', user._id);
+        }
+
+        if (user) {
+          await AsyncStorage.setItem('userData', JSON.stringify(user));
+          console.log('✅ User Data Saved');
+        }
+
+        console.log('📦 AsyncStorage Save Complete');
+
+        // Navigate immediately without alert for better UX
+        console.log('➡️ Navigating to AllProfiles');
+        navigation.replace('AllProfiles');
+      } else {
+        console.log('❌ Login Failed:', data?.message);
+        console.log('📝 Full Response:', data);
+        Alert.alert(
+          'Login Error',
+          data?.message || 'Login failed. Please check your credentials.',
+        );
+      }
+    } catch (error) {
+      console.log('🚨 Network Error:', error);
+      console.log('🌐 Trying URL:', `${API_URL}auth/login`);
+      Alert.alert(
+        'Error',
+        `Network error: ${error.message}. Make sure the backend server is running.`,
+      );
+    } finally {
+      setLoading(false);
+      console.log('🔄 Loading End');
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      Alert.alert('Error', 'Enter email');
+      return;
+    }
+
+    // Basic email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      Alert.alert('Error', 'Please enter a valid email address');
+      return;
+    }
+
+    const url = `${API_URL}auth/forgot-password`;
+    console.log('📤 Forgot Password Start');
+    console.log('👉 URL:', url);
+    console.log('👉 Payload:', { email: email.trim() });
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+
+      console.log('📥 Forgot Password Response Status:', res.status);
+      const data = await res.json();
+      console.log('📨 Forgot Password Response Data:', data);
+
+      if (res.ok && data.success) {
+        Alert.alert(
+          'Success',
+          'A reset link was sent to your email. Open it on your phone to continue.',
+        );
+      } else {
+        Alert.alert('Error', data.message || 'Unable to send reset link');
+      }
+    } catch (err) {
+      console.log('🚨 Forgot Password Network Error:', err);
+      Alert.alert('Error', 'Network error. Please try again.');
+    }
+  };
+
+  return (
+    <ImageBackground
+      source={require('../Images/bgimage2.png')}
+      style={styles.container}
+      resizeMode="cover"
+    >
+      <StatusBar
+        translucent
+        backgroundColor="transparent"
+        barStyle="dark-content"
+      />
+
+      <View style={styles.logoContainer}>
+        <Image source={require('../Images/logo.jpeg')} style={styles.logo} />
+        <Text style={styles.tagline}>
+          {' '}
+          Grow your network. Grow your business.
+        </Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.title}>Welcome to GBN</Text>
+
+        <View style={styles.inputBox}>
+          <TextInput
+            placeholder="Email address"
+            placeholderTextColor="#999"
+            style={styles.input}
+            value={email}
+            onChangeText={setEmail}
+          />
+        </View>
+
+        <View style={styles.inputBox}>
+          <TextInput
+            placeholder="Password"
+            placeholderTextColor="#999"
+            secureTextEntry={secure}
+            style={styles.input}
+            value={password}
+            onChangeText={setPassword}
+          />
+          <TouchableOpacity onPress={() => setSecure(!secure)}>
+            <Icon name={secure ? 'eye-off' : 'eye'} size={20} color="#000" />
+          </TouchableOpacity>
+        </View>
+        <TouchableOpacity
+          style={styles.forgotContainer}
+          onPress={handleForgotPassword}
+        >
+          <Text style={styles.forgot}>Forgot password?</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, loading && styles.disabledButton]}
+          onPress={handleLogin}
+          disabled={loading}
+        >
+          <Text style={styles.buttonText}>
+            {loading ? 'Logging in...' : 'Login'}
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.registerRow}>
+          <Text style={styles.accountText}>Don’t have an account? </Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+            <Text style={styles.registerLink}>Register</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </ImageBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    paddingHorizontal: scale(20),
+    justifyContent: 'center',
+  },
+
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: height * 0.03,
+  },
+
+  logo: {
+    width: scale(160),
+    height: scale(80),
+    resizeMode: 'contain',
+  },
+
+  tagline: {
+    color: '#000',
+    fontSize: scale(13),
+    marginTop: 5,
+  },
+
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: scale(20),
+    padding: scale(18),
+    elevation: 8,
+  },
+
+  title: {
+    fontSize: scale(22),
+    fontWeight: 'bold',
+    color: '#0B3D2E',
+    marginTop: scale(10),
+    marginBottom: scale(25),
+  },
+
+  subtitle: {
+    color: '#777',
+    marginBottom: scale(12),
+    fontSize: scale(13),
+  },
+
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#eee',
+    borderRadius: scale(12),
+    paddingHorizontal: scale(10),
+    marginBottom: scale(10),
+    backgroundColor: '#fafafa',
+  },
+
+  input: {
+    flex: 1,
+    padding: scale(10),
+    fontSize: scale(14),
+  },
+
+  forgotContainer: {
+    alignItems: 'flex-end',
+    marginBottom: scale(10),
+  },
+
+  forgot: {
+    color: '#0B3D2E',
+    fontSize: scale(12),
+    fontWeight: '600',
+  },
+
+  button: {
+    backgroundColor: '#2F4F1E',
+    padding: scale(14),
+    borderRadius: scale(12),
+    alignItems: 'center',
+    marginTop: scale(5),
+  },
+
+  disabledButton: {
+    backgroundColor: '#ccc',
+    opacity: 0.6,
+  },
+
+  buttonText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: scale(15),
+  },
+
+  registerRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: scale(12),
+  },
+
+  accountText: {
+    color: '#666',
+    fontSize: scale(13),
+  },
+
+  registerLink: {
+    color: '#0B3D2E',
+    fontWeight: 'bold',
+    fontSize: scale(13),
+  },
+
+  eyeIcon: {
+    fontSize: scale(16),
+    paddingHorizontal: scale(5),
+  },
+});
