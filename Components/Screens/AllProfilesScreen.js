@@ -10,13 +10,12 @@ import {
   Platform,
   UIManager,
   Image,
-  Animated,
-  Dimensions,
   Linking,
   TextInput,
   Alert,
   ScrollView,
   Share,
+  AppState,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Picker } from '@react-native-picker/picker';
@@ -24,16 +23,19 @@ import axios from 'axios';
 import PreviewScreen from './PreviewScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const { width } = Dimensions.get('window');
-
 if (Platform.OS === 'android') {
   UIManager.setLayoutAnimationEnabledExperimental?.(true);
 }
 
+const EXPIRY_TIME = 7 * 24 * 60 * 60 * 1000;
+
 const AllProfilesScreen = () => {
   const navigation = useNavigation();
   const [data, setData] = useState([]);
+  const [search, setSearch] = useState('');
+const [searchLoading, setSearchLoading] = useState(false);
   const [selectedHtml, setSelectedHtml] = useState(null);
+  const [previewCompany, setPreviewCompany] = useState('');
   const [expandedId, setExpandedId] = useState(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -55,20 +57,16 @@ const AllProfilesScreen = () => {
     theme: 'Modern',
   });
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const DRAWER_WIDTH = width * 0.75;
-  const slideAnim = useState(new Animated.Value(-DRAWER_WIDTH))[0];
-
   const [currentUser, setCurrentUser] = useState(null);
 
   const LOCAL_BACKEND_HOST = Platform.select({
-    android: 'http://10.0.2.2',
-    ios: 'http://127.0.0.1',
-    default: 'http://192.168.1.8',
+    android: 'http://82.112.230.61',
+    ios: 'http://82.112.230.61',
+    default: 'http://82.112.230.61',
   });
 
   const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
-  const PYTHON_URL = `${LOCAL_BACKEND_HOST}:8000`;
+  const PYTHON_URL = `${LOCAL_BACKEND_HOST}:5002`;
 
   useEffect(() => {
     const loadUser = async () => {
@@ -94,9 +92,37 @@ const AllProfilesScreen = () => {
     loadUser();
   }, []);
 
+useEffect(() => {
+  fetchUsers('');
+}, []);
+
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    const subscription = AppState.addEventListener(
+      'change',
+      async nextState => {
+        if (nextState === 'active') {
+          try {
+            const loginTime = await AsyncStorage.getItem('loginTime');
+            if (!loginTime) {
+              return;
+            }
+
+            if (Date.now() - parseInt(loginTime, 10) > EXPIRY_TIME) {
+              console.log(
+                '⚠️ Session expired on resume, clearing storage and redirecting',
+              );
+              await AsyncStorage.clear();
+              navigation.replace('Login');
+            }
+          } catch (err) {
+            console.log('🚨 AppState expiry check failed:', err);
+          }
+        }
+      },
+    );
+
+    return () => subscription.remove();
+  }, [navigation]);
 
   useEffect(() => {
     if (userId) {
@@ -110,58 +136,60 @@ const AllProfilesScreen = () => {
     return `${BASE_URL}/${path.replace(/\\/g, '/')}`;
   };
 
-  // ================= USERS =================
-  const fetchUsers = async () => {
-    if (loading) return;
-
-    setLoading(true);
-    try {
-      const res = await axios.get(
-        `${BASE_URL}/api/member/list?page=${page}&limit=10`,
-      );
-
-      const users = res.data.data || [];
-
-      setData(prev => [...prev, ...users]);
-      setPage(prev => prev + 1);
-    } catch (err) {
-      console.log(err);
-    }
-
-    setLoading(false);
-  };
-
-  // ================= CURRENT USER =================
- const fetchCurrentUser = async () => {
+ const fetchUsers = async (searchText = '') => {
   try {
-    console.log('📡 Fetching current user profile');
+    searchText ? setSearchLoading(true) : setLoading(true);
 
-    const token = await AsyncStorage.getItem('accessToken');
+    const url = searchText
+      ? `${BASE_URL}/api/member/search?search=${searchText}`
+      : `${BASE_URL}/api/member/list?page=1&limit=50`;
 
-    const res = await axios.get(`${BASE_URL}/api/member/profile`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const res = await axios.get(url);
 
-    const user = res.data.data;
-
-    console.log('✅ USER:', user);
-
-    setCurrentUser(user);
-
-    setProfileForm({
-      name: user.name,
-      email: user.email,
-      mobile: user.mobile,
-      companyName: user.companyName,
-    });
-
-    setWebsiteHtml(user.websiteHtml || '');
+    setData(res.data.data || []);
   } catch (err) {
-    console.log('🚨 User fetch error:', err.response?.data || err.message);
+    console.log('FETCH ERROR:', err);
   }
+
+  setLoading(false);
+  setSearchLoading(false);
 };
+
+const handleSearch = text => {
+  setSearch(text);
+  fetchUsers(text);
+};
+
+  const fetchCurrentUser = async () => {
+    try {
+      console.log('📡 Fetching current user profile');
+
+      const token = await AsyncStorage.getItem('accessToken');
+
+      const res = await axios.get(`${BASE_URL}/api/member/profile`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const user = res.data.data;
+
+      console.log('✅ USER:', user);
+
+      setCurrentUser(user);
+
+      setProfileForm({
+        name: user.name,
+        email: user.email,
+        mobile: user.mobile,
+        companyName: user.companyName,
+      });
+
+      setWebsiteHtml(user.websiteHtml || '');
+    } catch (err) {
+      console.log('🚨 User fetch error:', err.response?.data || err.message);
+    }
+  };
   const fetchMyWebsite = async () => {
     try {
       const res = await axios.get(`${BASE_URL}/api/website/website/${userId}`);
@@ -183,20 +211,19 @@ const AllProfilesScreen = () => {
     }
   };
 
-  // ================= FULL PROFILE =================
- const fetchUserProfile = async id => {
-  try {
-    const res = await axios.get(`${BASE_URL}/api/member/${id}`);
+  const fetchUserProfile = async id => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/member/${id}`);
 
-    setData(prev =>
-      prev.map(item =>
-        item._id === id ? { ...item, ...res.data.data } : item
-      ),
-    );
-  } catch (err) {
-    console.log('❌ ERROR:', err.response?.data || err.message);
-  }
-};
+      setData(prev =>
+        prev.map(item =>
+          item._id === id ? { ...item, ...res.data.data } : item,
+        ),
+      );
+    } catch (err) {
+      console.log('❌ ERROR:', err.response?.data || err.message);
+    }
+  };
 
   const updateWebsite = async () => {
     try {
@@ -215,6 +242,7 @@ const AllProfilesScreen = () => {
       // ✅ FIXED NAME
       formData.append('footerInfo', editWebsiteForm.footerInfo || '');
 
+      formData.append('footer_info', editWebsiteForm.footerInfo || '');
       const res = await axios.post(`${PYTHON_URL}/generate`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
@@ -250,6 +278,11 @@ const AllProfilesScreen = () => {
       console.log('💾 Saving website...');
 
       const saveRes = await axios.post(`${BASE_URL}/api/website/save-website`, {
+        heroTitle: editWebsiteForm.heroTitle,
+
+        heroHighlight: editWebsiteForm.heroHighlight,
+
+        heroDescription: editWebsiteForm.heroDescription,
         userId,
         html: updatedHtml,
         theme: editWebsiteForm.theme,
@@ -306,52 +339,51 @@ const AllProfilesScreen = () => {
   };
 
   // ================= DELETE ACCOUNT =================
-const deleteAccount = async () => {
-  Alert.alert(
-    "⚠️ Deactivate Account",
-    "Are you sure you want to deactivate your account?",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Yes",
-        onPress: async () => {
-          try {
-            const token = await AsyncStorage.getItem("accessToken");
+  const deleteAccount = async () => {
+    Alert.alert(
+      '⚠️ Deactivate Account',
+      'Are you sure you want to deactivate your account?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Yes',
+          onPress: async () => {
+            try {
+              const token = await AsyncStorage.getItem('accessToken');
 
-            const res = await axios.put(
-              `${BASE_URL}/api/member/delete/${userId}`,
-              {},
-              {
-                headers: {
-                  Authorization: `Bearer ${token}`,
+              const res = await axios.put(
+                `${BASE_URL}/api/member/delete/${userId}`,
+                {},
+                {
+                  headers: {
+                    Authorization: `Bearer ${token}`,
+                  },
                 },
-              }
-            );
+              );
 
-            console.log("DELETE RESPONSE:", res?.data);
+              console.log('DELETE RESPONSE:', res?.data);
 
-            // ✅ CLEAR STATE
-            setCurrentUser(null);
+              // ✅ CLEAR STATE
+              setCurrentUser(null);
 
-            // ✅ CLEAR STORAGE
-            await AsyncStorage.clear();
+              // ✅ CLEAR STORAGE
+              await AsyncStorage.clear();
 
-            // ✅ NAVIGATE
-            navigation.replace("Login");
+              // ✅ NAVIGATE
+              navigation.replace('Login');
+            } catch (err) {
+              console.log('DELETE ERROR:', err?.response?.data || err.message);
 
-          } catch (err) {
-            console.log("DELETE ERROR:", err?.response?.data || err.message);
-
-            Alert.alert(
-              "Error",
-              err?.response?.data?.message || "Failed to deactivate account"
-            );
-          }
+              Alert.alert(
+                'Error',
+                err?.response?.data?.message || 'Failed to deactivate account',
+              );
+            }
+          },
         },
-      },
-    ]
-  );
-};
+      ],
+    );
+  };
 
   // ================= WEBSITE =================
   const fetchWebsiteForUser = async userId => {
@@ -386,21 +418,17 @@ const deleteAccount = async () => {
     }
   };
 
-  // ================= DRAWER =================
-  const toggleDrawer = () => {
-    Animated.timing(slideAnim, {
-      toValue: drawerOpen ? -DRAWER_WIDTH : 0,
-      duration: 300,
-      useNativeDriver: true,
-    }).start();
-    setDrawerOpen(!drawerOpen);
-  };
+  const filteredData = userId ? data.filter(item => item._id !== userId) : data;
 
   if (selectedHtml) {
     return (
       <PreviewScreen
         html={selectedHtml}
-        onClose={() => setSelectedHtml(null)}
+        onClose={() => {
+          setSelectedHtml(null);
+          setPreviewCompany('');
+        }}
+        company={previewCompany}
       />
     );
   }
@@ -448,335 +476,245 @@ const deleteAccount = async () => {
     });
   };
 
+  const copyToClipboard = async text => {
+    try {
+      const Clipboard = require('@react-native-clipboard/clipboard');
+      Clipboard.setString(text);
+      Alert.alert('Copied', `${text} copied to clipboard`);
+    } catch (err) {
+      console.log('Clipboard copy failed', err);
+      try {
+        await Share.share({ message: text });
+      } catch (shareError) {
+        console.log('Share fallback failed', shareError);
+      }
+      Alert.alert(
+        'Copy unavailable',
+        'Clipboard support is missing. The share menu is open so you can copy the text from there.',
+      );
+    }
+  };
+
+  const handlePhonePress = phone => {
+    if (!phone) return;
+    Linking.openURL(`tel:${phone}`).catch(err => {
+      console.log('Phone call failed', err);
+      Alert.alert('Cannot call', 'Unable to open phone dialer.');
+    });
+  };
+
+  const handlePhoneLongPress = phone => {
+    if (!phone) return;
+    Alert.alert('Phone options', phone, [
+      {
+        text: 'Call',
+        onPress: () => handlePhonePress(phone),
+      },
+      {
+        text: 'Copy',
+        onPress: () => copyToClipboard(phone),
+      },
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+    ]);
+  };
+
+  const handleEmailPress = async email => {
+    if (!email) return;
+    const gmailUrl = `googlegmail://co?to=${email}`;
+    const mailUrl = `mailto:${email}`;
+
+    try {
+      const supported = await Linking.canOpenURL(gmailUrl);
+      if (supported) {
+        return Linking.openURL(gmailUrl);
+      }
+    } catch (err) {
+      console.log('Gmail intent failed', err);
+    }
+
+    Linking.openURL(mailUrl).catch(err => {
+      console.log('Mail open failed', err);
+      Alert.alert('Cannot open mail', 'Unable to open email app.');
+    });
+  };
+
   // ================= ITEM =================
   const renderItem = ({ item }) => {
     const isExpanded = expandedId === item._id;
-    const isLoadingThis = loadingUserId === item._id;
 
     return (
-      <TouchableOpacity style={styles.card} onPress={() => toggleExpand(item)}>
-        <View style={styles.header}>
-          <View style={styles.avatar}>
-            {item.companyLogo ? (
-              <Image
-                source={{ uri: getImageUrl(item.companyLogo) }}
-                style={styles.logo}
-              />
-            ) : (
-              <Text style={styles.avatarText}>{item.name?.charAt(0)}</Text>
-            )}
-          </View>
+      <View style={styles.cardContainer}>
+        <View style={[styles.card, isExpanded && styles.cardExpanded]}>
+          {/* Card Header */}
+          <TouchableOpacity
+            onPress={() => toggleExpand(item)}
+            activeOpacity={0.7}
+            style={styles.cardHeader}
+          >
+            <View style={styles.profileInfo}>
+              <View style={styles.avatarBox}>
+                <Text style={styles.avatarEmoji}>
+                  {(item.name || item.email)?.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.headerText}>
+                <Text style={styles.name}>
+                  {item.name || item.fullName || 'No Name'}
+                </Text>
+                <Text style={styles.company}>
+                  {item.companyName || 'No Company'}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.expandIcon}>{isExpanded ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{item.name}</Text>
-            <Text style={styles.company}>{item.companyName}</Text>
-          </View>
+          {/* Expanded Content */}
+          {isExpanded && (
+            <View style={styles.expandedContent}>
+              {/* Info Section */}
+              <View style={styles.infoSection}>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Email</Text>
+                  <Text style={styles.infoValue}>{item.email || 'N/A'}</Text>
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.infoRow}>
+                  {/* <Text style={styles.infoLabel}>Status</Text>
+                  <Text style={styles.infoValue}>
+                    {item.isActive ? '✅ Active' : '⚫ Inactive'}
+                  </Text> */}
+                </View>
+                <View style={styles.divider} />
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Joined</Text>
+                  <Text style={styles.infoValue}>
+                    {item.createdAt
+                      ? new Date(item.createdAt).toLocaleDateString()
+                      : 'N/A'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Website Section */}
+              <View style={styles.websiteSection}>
+                {item.html ? (
+                  <TouchableOpacity
+                    style={styles.viewWebsiteBtnNew}
+                    onPress={() => {
+                      console.log('🌐 Opening Website...', {
+                        company: item.companyName || item.name || 'unknown',
+                        htmlExists: !!item.html,
+                      });
+                      navigation.navigate('Preview', {
+                        html: item.html,
+                        title: item.name,
+                        slug: item.slug,
+                        companyName: item.companyName,
+                      });
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.viewWebsiteBtnIcon}>🌐</Text>
+                    <Text style={styles.viewWebsiteBtnText}>View Website</Text>
+                    <Text style={styles.viewWebsiteBtnArrow}>→</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.noWebsiteBox}>
+                    <Text style={styles.noWebsiteEmoji}>📭</Text>
+                    <Text style={styles.noWebsiteText}>No website yet</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
         </View>
-
-        {isExpanded && (
-          <View style={styles.dropdown}>
-            {editingUserId === item._id ? (
-              <>
-                <TextInput
-                  style={styles.input}
-                  value={editForm.name}
-                  onChangeText={t => setEditForm({ ...editForm, name: t })}
-                  placeholder="Name"
-                />
-
-                <TextInput
-                  style={styles.input}
-                  value={editForm.email}
-                  onChangeText={t => setEditForm({ ...editForm, email: t })}
-                  placeholder="Email"
-                />
-
-                <TextInput
-                  style={styles.input}
-                  value={editForm.mobile}
-                  onChangeText={t => setEditForm({ ...editForm, mobile: t })}
-                  placeholder="Mobile"
-                />
-
-                <TextInput
-                  style={styles.input}
-                  value={editForm.companyName}
-                  onChangeText={t =>
-                    setEditForm({ ...editForm, companyName: t })
-                  }
-                  placeholder="Company"
-                />
-
-                <TouchableOpacity
-                  style={styles.button}
-                  onPress={() => updateUserProfile(item._id)}
-                >
-                  <Text style={styles.buttonText}>Save</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <Text>📧 {item.email}</Text>
-                <Text>📱 {item.mobile}</Text>
-                <Text>🏢 {item.companyName}</Text>
-              </>
-            )}
-
-            {isLoadingThis ? (
-              <ActivityIndicator />
-            ) : item.html ? (
-              <TouchableOpacity
-                style={styles.button}
-                onPress={() => {
-                  console.log('🌐 Opening Website...');
-                  setSelectedHtml(item.html);
-                }}
-              >
-                <Text style={styles.buttonText}>View Website</Text>
-              </TouchableOpacity>
-            ) : (
-              <Text style={{ marginTop: 8, color: '#888' }}>
-                No Website Available
-              </Text>
-            )}
-          </View>
-        )}
-      </TouchableOpacity>
+      </View>
     );
   };
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.topHeader}>
-        <TouchableOpacity onPress={toggleDrawer}>
-          <Text style={styles.menu}>☰</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>GBN</Text>
+    <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+      {/* ================= GRADIENT HEADER ================= */}
+      <View style={styles.gradientHeader}>
+        <View style={styles.headerContent}>
+          <View>
+            <Text style={styles.appBrand}>🌐 GBN</Text>
+            <Text style={styles.headerSubtitle}>Community Profiles</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.accountButtonNew}
+            onPress={() => navigation.navigate('Account')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.accountButtonIconNew}>👤</Text>
+            <Text style={styles.accountButtonTextNew}>Account</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {drawerOpen && (
-        <TouchableOpacity style={styles.overlay} onPress={toggleDrawer} />
-      )}
+      {/* ================= WELCOME BANNER ================= */}
+      {/* <View style={styles.welcomeBanner}>
+        <View>
+          <Text style={styles.welcomeTitle}>Connect & Discover</Text>
+          <Text style={styles.welcomeSubtitle}>
+            Explore amazing websites from our community
+          </Text>
+        </View>
+        <Text style={styles.bannerEmoji}>✨</Text>
+      </View> */}
 
-      <Animated.View
-        style={[styles.drawer, { transform: [{ translateX: slideAnim }] }]}
-      >
-        <ScrollView
-          style={styles.drawerContainer}
-          showsVerticalScrollIndicator={true}
-        >
-          {/* 🔥 PROFILE HEADER */}
-          <View style={styles.profileHeader}>
-            <View style={styles.avatarBig}>
-              {currentUser?.companyLogo ? (
-                <Image
-                  source={{
-                    uri: `${BASE_URL}/${currentUser.companyLogo.replace(
-                      /\\/g,
-                      '/',
-                    )}`,
-                  }}
-                  style={styles.avatarImage}
-                />
-              ) : (
-                <Text style={styles.avatarTextBig}>
-                  {currentUser?.name?.charAt(0)}
-                </Text>
-              )}
-            </View>
+      {/* ================= SEARCH BAR ================= */}
+<View style={styles.searchContainer}>
+  <View style={styles.searchBox}>
+    <Text style={styles.searchIcon}>🔍</Text>
 
-            <Text style={styles.nameBig}>{currentUser?.name}</Text>
-            <Text style={styles.companyBig}>{currentUser?.companyName}</Text>
-          </View>
+    <TextInput
+      placeholder="Search by name, company, mobile, chapter..."
+      placeholderTextColor="#94a3b8"
+      value={search}
+      onChangeText={handleSearch}
+      style={styles.searchInput}
+    />
 
-          <View style={styles.infoCard}>
-            <Text style={styles.info}>📧 {currentUser?.email}</Text>
-            <Text style={styles.info}>📱 {currentUser?.mobile}</Text>
-          </View>
+    {searchLoading && (
+      <ActivityIndicator size="small" color="#2F4F1E" />
+    )}
+  </View>
+</View>
 
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={() => {
-              console.log('🟢 Edit Profile button clicked');
-              setIsEditingProfile(true);
-            }}
-          >
-            <Text style={styles.btnText}>Edit Profile</Text>
-          </TouchableOpacity>
-
-          {isEditingProfile && (
-            <View style={styles.websiteCard}>
-              <Text style={styles.sectionTitle}>✏️ Edit Profile</Text>
-
-              <TextInput
-                style={styles.input}
-                value={profileForm.name}
-                onChangeText={t => setProfileForm({ ...profileForm, name: t })}
-                placeholder="Name"
-              />
-
-              <TextInput
-                style={styles.input}
-                value={profileForm.email}
-                onChangeText={t => setProfileForm({ ...profileForm, email: t })}
-                placeholder="Email"
-              />
-
-              <TextInput
-                style={styles.input}
-                value={profileForm.mobile}
-                onChangeText={t =>
-                  setProfileForm({ ...profileForm, mobile: t })
-                }
-                placeholder="Mobile"
-              />
-
-              <TextInput
-                style={styles.input}
-                value={profileForm.companyName}
-                onChangeText={t =>
-                  setProfileForm({ ...profileForm, companyName: t })
-                }
-                placeholder="Company"
-              />
-
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                onPress={updateMyProfile}
-              >
-                <Text style={styles.btnText}>
-                  {updating ? 'Updating...' : 'Save Profile'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.primaryBtn, { backgroundColor: '#999' }]}
-                onPress={() => setIsEditingProfile(false)}
-              >
-                <Text style={styles.btnText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: '#dc2626' }]}
-            onPress={deleteAccount}
-          >
-            <Text style={styles.btnText}>🗑️ Delete Account</Text>
-          </TouchableOpacity>
-
-          <View style={styles.websiteCard}>
-            <Text style={styles.sectionTitle}>🌐 My Website</Text>
-
-            {isEditingWebsite ? (
-              <>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Company Name"
-                  value={editWebsiteForm.company}
-                  onChangeText={t =>
-                    setEditWebsiteForm({ ...editWebsiteForm, company: t })
-                  }
-                />
-
-                <TextInput
-                  style={styles.input}
-                  placeholder="Services"
-                  value={editWebsiteForm.services}
-                  onChangeText={t =>
-                    setEditWebsiteForm({ ...editWebsiteForm, services: t })
-                  }
-                  multiline
-                />
-
-                <TextInput
-                  style={styles.input}
-                  placeholder="About"
-                  value={editWebsiteForm.about}
-                  onChangeText={t =>
-                    setEditWebsiteForm({ ...editWebsiteForm, about: t })
-                  }
-                  multiline
-                />
-
-                <Text style={styles.label}>Theme</Text>
-                <View style={styles.pickerContainer}>
-                  <Picker
-                    selectedValue={editWebsiteForm.theme}
-                    onValueChange={itemValue =>
-                      setEditWebsiteForm({
-                        ...editWebsiteForm,
-                        theme: itemValue,
-                      })
-                    }
-                    style={styles.picker}
-                  >
-                    <Picker.Item label="Modern" value="Modern" />
-                    <Picker.Item label="Dark Premium" value="Dark" />
-                    <Picker.Item label="Minimal Elegance" value="Minimal" />
-                    <Picker.Item label="Card Design" value="Card" />
-                    <Picker.Item label="Hero" value="Hero" />
-                  </Picker>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.primaryBtn}
-                  onPress={updateWebsite}
-                >
-                  <Text style={styles.btnText}>Save Website</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                {websiteHtml ? (
-                  <TouchableOpacity
-                    style={styles.secondaryBtn}
-                    onPress={() => setSelectedHtml(websiteHtml)}
-                  >
-                    <Text style={styles.btnText}>View Website</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <Text style={styles.noWebsite}>No Website Created</Text>
-                )}
-                <TouchableOpacity
-                  style={[styles.secondaryBtn, { backgroundColor: '#2563eb' }]}
-                  onPress={shareWebsite}
-                >
-                  <Text style={styles.btnText}>🔗 Share Website</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.primaryBtn}
-                  onPress={() => {
-                    console.log('🟢 Edit Website Clicked');
-
-                    if (!editWebsiteForm.company && currentUser?.companyName) {
-                      setEditWebsiteForm(prev => ({
-                        ...prev,
-                        company: currentUser.companyName,
-                      }));
-                    }
-
-                    setIsEditingWebsite(true);
-                  }}
-                >
-                  <Text style={styles.btnText}>Edit Website</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </ScrollView>
-      </Animated.View>
-
+      {/* ================= LIST ================= */}
       <View style={styles.container}>
-        <FlatList
-          data={data}
-          keyExtractor={item => item._id}
-          renderItem={renderItem}
-          onEndReached={fetchUsers}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={loading ? <ActivityIndicator /> : null}
-        />
+        {filteredData.length === 0 && !loading ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyEmoji}>🔍</Text>
+            <Text style={styles.emptyTitle}>No Profiles Yet</Text>
+            <Text style={styles.emptyText}>
+              Check back soon for amazing websites
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredData}
+            keyExtractor={item => item._id}
+            renderItem={renderItem}
+            // onEndReached={fetchUsers}
+            // onEndReachedThreshold={0.5}
+            ListFooterComponent={
+              loading ? (
+                <ActivityIndicator
+                  size="large"
+                  color="#2F4F1E"
+                  style={{ marginVertical: 20 }}
+                />
+              ) : null
+            }
+            scrollIndicatorInsets={{ right: 1 }}
+          />
+        )}
       </View>
     </View>
   );
@@ -793,23 +731,33 @@ const styles = StyleSheet.create({
   topHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     padding: 16,
     backgroundColor: '#2F4F1E',
     marginTop: 50,
+  },
+  accountButton: {
+    backgroundColor: '#ffffff',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  accountButtonText: {
+    color: '#2F4F1E',
+    fontWeight: '700',
   },
   menu: { fontSize: 24, color: '#fff' },
   headerTitle: {
     color: '#fff',
     fontSize: 20,
     fontWeight: 'bold',
-    marginRight: 164,
   },
 
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,
     padding: 14,
-    marginTop: 22,
+    marginTop: 2,
     elevation: 3,
   },
   header: { flexDirection: 'row', alignItems: 'center' },
@@ -826,6 +774,11 @@ const styles = StyleSheet.create({
   avatarText: { color: '#fff', fontSize: 18 },
   name: { fontWeight: 'bold' },
   company: { color: '#777' },
+  linkText: {
+    color: '#2563eb',
+    fontWeight: '700',
+    marginBottom: 4,
+  },
 
   dropdown: { marginTop: 10 },
   button: {
@@ -842,6 +795,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 8,
     marginTop: 8,
+    color: '#111827',
   },
   overlay: {
     position: 'absolute',
@@ -984,4 +938,253 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 35,
   },
+  // ================= NEW GRADIENT HEADER STYLES =================
+  gradientHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#2F4F1E',
+
+    elevation: 8,
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'android' ? 16 : 16,
+    paddingBottom: 30,
+    marginTop: 50,
+    paddingVertical: 50,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+  },
+  appBrand: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#fff',
+    marginBottom: 4,
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.8)',
+    fontWeight: '600',
+  },
+  accountButtonNew: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  accountButtonIconNew: {
+    fontSize: 16,
+    marginRight: 6,
+  },
+  accountButtonTextNew: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  // ================= WELCOME BANNER =================
+  welcomeBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: 'rgba(59,130,246,0.08)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#3b82f6',
+    marginHorizontal: 16,
+    marginTop: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  welcomeTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 4,
+  },
+  welcomeSubtitle: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '500',
+  },
+  bannerEmoji: {
+    fontSize: 24,
+  },
+  // ================= EMPTY STATE =================
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  emptyEmoji: {
+    fontSize: 64,
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#6b7280',
+    textAlign: 'center',
+  },
+  // ================= ENHANCED CARD STYLES =================
+  cardContainer: {
+    marginHorizontal: 16,
+    marginVertical: 8,
+  },
+  cardExpanded: {
+    elevation: 6,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+  },
+  profileInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  avatarBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#2F4F1E',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  avatarEmoji: {
+    fontSize: 20,
+    color: '#fff',
+    fontWeight: '700',
+  },
+  headerText: {
+    flex: 1,
+  },
+  expandIcon: {
+    fontSize: 14,
+    color: '#9ca3af',
+    fontWeight: '700',
+  },
+  // ================= EXPANDED CONTENT =================
+  expandedContent: {
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
+    paddingTop: 12,
+  },
+  infoSection: {
+    marginBottom: 16,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+  },
+  infoLabel: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+  infoValue: {
+    fontSize: 13,
+    color: '#1f2937',
+    fontWeight: '700',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#e5e7eb',
+  },
+  websiteSection: {
+    marginTop: 12,
+  },
+  viewWebsiteBtnNew: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'linear-gradient(135deg, #2F4F1E 0%, #4a7c59 100%)',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+  },
+  viewWebsiteBtnIcon: {
+    fontSize: 16,
+    marginRight: 8,
+  },
+  viewWebsiteBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  viewWebsiteBtnArrow: {
+    color: '#fff',
+    marginLeft: 8,
+    fontWeight: '700',
+  },
+  noWebsiteBox: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 16,
+    backgroundColor: 'rgba(249,250,251,1)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  noWebsiteEmoji: {
+    fontSize: 28,
+    marginBottom: 8,
+  },
+  noWebsiteText: {
+    fontSize: 13,
+    color: '#9ca3af',
+    fontWeight: '600',
+  },
+  // ================= SEARCH =================
+
+searchContainer: {
+  paddingHorizontal: 16,
+  
+  marginTop: 16,
+},
+
+searchBox: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  backgroundColor: '#fff',
+  borderRadius: 16,
+  paddingHorizontal: 14,
+  height: 56,
+  elevation: 5,
+  shadowColor: '#000',
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  shadowOffset: {
+    width: 0,
+    height: 3,
+  },
+},
+
+searchIcon: {
+  fontSize: 18,
+  marginRight: 10,
+},
+
+searchInput: {
+  flex: 1,
+  fontSize: 15,
+  color: '#111827',
+  fontWeight: '600',
+},
 });

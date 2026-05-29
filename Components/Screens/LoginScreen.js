@@ -15,7 +15,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '@env';
 import Icon from 'react-native-vector-icons/Ionicons';
 
-const API_URL = BASE_URL || 'http://192.168.1.8:5001/api/';
+const rawApiUrl =  '82.112.230.61:5001/api/';
+const API_URL = rawApiUrl.startsWith('http')
+  ? rawApiUrl
+  : `http://${rawApiUrl}`;
 
 const { width, height } = Dimensions.get('window');
 
@@ -33,7 +36,6 @@ export default function LoginScreen({ navigation }) {
       return;
     }
 
-    // Basic email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
       Alert.alert('Error', 'Please enter a valid email address');
@@ -53,6 +55,7 @@ export default function LoginScreen({ navigation }) {
       const response = await fetch(`${API_URL}auth/login`, {
         method: 'POST',
         headers: {
+          Accept: 'application/json',
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -63,32 +66,44 @@ export default function LoginScreen({ navigation }) {
 
       console.log('📥 Raw Response:', response);
 
-      const data = await response.json();
+      let responseText = await response.text();
+      let data = {};
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch (parseError) {
+        console.log('⚠️ Failed to parse JSON response:', parseError);
+        data.message = responseText || 'Unexpected response from server';
+      }
 
-      console.log('✅ API Response Data:', data);
+      console.log('✅ Parsed Response Data:', data);
 
-      // ================= SUCCESS =================
-      if (response.ok && data.success) {
+      if (!response.ok) {
+        const errorMessage =
+          data?.message || `Server returned ${response.status}`;
+        console.log('❌ Login Failed:', errorMessage);
+        Alert.alert('Login Error', errorMessage);
+        return;
+      }
+
+      if (data.success) {
         console.log('🎉 Login Success');
 
         const user = data?.data?.user || data?.user;
 
-     
         if (user?.accountStatus === 0) {
           Alert.alert(
             'Account Deactivated',
             'Your account has been deleted or deactivated. Please contact admin.',
           );
-          return; 
+          return;
         }
         const accessToken = data?.data?.accessToken || data?.accessToken;
         const refreshToken = data?.data?.refreshToken || data?.refreshToken;
 
         console.log('👤 User:', user);
         console.log('🔐 Access Token:', accessToken);
-        console.log('📊 Refresh Token:', refreshToken);   
+        console.log('📊 Refresh Token:', refreshToken);
 
-       
         if (accessToken) {
           await AsyncStorage.setItem('accessToken', accessToken);
           console.log('✅ AccessToken Saved');
@@ -109,11 +124,14 @@ export default function LoginScreen({ navigation }) {
           console.log('✅ User Data Saved');
         }
 
+        await AsyncStorage.setItem('loginTime', Date.now().toString());
+        console.log('✅ Login Time Saved');
+
         console.log('📦 AsyncStorage Save Complete');
 
         // Navigate immediately without alert for better UX
         console.log('➡️ Navigating to AllProfiles');
-        navigation.replace('AllProfiles');
+        navigation.replace('Dashboard');
       } else {
         console.log('❌ Login Failed:', data?.message);
         console.log('📝 Full Response:', data);
@@ -206,7 +224,7 @@ export default function LoginScreen({ navigation }) {
         <View style={styles.inputBox}>
           <TextInput
             placeholder="Email address"
-            placeholderTextColor="#999"
+            placeholderTextColor="#000000"
             style={styles.input}
             value={email}
             onChangeText={setEmail}
@@ -216,7 +234,7 @@ export default function LoginScreen({ navigation }) {
         <View style={styles.inputBox}>
           <TextInput
             placeholder="Password"
-            placeholderTextColor="#999"
+            placeholderTextColor="#000000"
             secureTextEntry={secure}
             style={styles.input}
             value={password}
@@ -314,6 +332,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: scale(10),
     fontSize: scale(14),
+    color: '#000',
   },
 
   forgotContainer: {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
-  TouchableOpacity,  
+  TouchableOpacity,
   StyleSheet,
   Animated,
   Dimensions,
@@ -13,10 +13,17 @@ import {
 import { WebView } from 'react-native-webview';
 
 const windowWidth = Dimensions.get('window').width;
-const isSmallScreen = windowWidth < 380;  
+const isSmallScreen = windowWidth < 380;
 
-const PreviewScreen = ({ html, onClose, company }) => {
+const PreviewScreen = ({ html, onClose, company, slug }) => {
   const [headerAnim] = useState(new Animated.Value(0));
+
+  const BACKEND_HOST = Platform.select({
+    android: 'http://82.112.230.61',
+    ios: 'http://localhost',
+    default: 'http://82.112.230.61',
+  });
+  const BASE_URL = `${BACKEND_HOST}:5001`;
 
   useEffect(() => {
     Animated.timing(headerAnim, {
@@ -32,27 +39,47 @@ const PreviewScreen = ({ html, onClose, company }) => {
     }
   };
 
- const shareWebsite = () => {
-  if (!company) {
-    Alert.alert('Please create website first');
-    return;
-  }
+  const createSlug = () => {
+    if (slug) {
+      return slug;
+    }
 
-  const slug = company
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9-]/g, "");
+    const titleMatch = html?.match(/<title>([^<]*)<\/title>/i);
+    const fallbackName = company?.trim() || titleMatch?.[1]?.trim();
+    if (!fallbackName) {
+      return null;
+    }
 
-  const url =
-    Platform.OS === 'android'
-      ? `http://192.168.1.8:5000/site/${slug}` // mobile
-      : `http://localhost:5000/site/${slug}`;   // emulator / web
+    return fallbackName
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9-]/g, '');
+  };
 
-  Share.share({
-    message: `🌐 Check out my website:\n${url}\n\nBuilt with GBN 🚀`,
-  });
-};
+  const shareWebsite = () => {
+    const finalSlug = createSlug();
+    if (!finalSlug) {
+      Alert.alert(
+        'Share unavailable',
+        'Please save or publish your website first so the public link works.',
+      );
+      return;
+    }
+
+    const url = `${BASE_URL}/site/${finalSlug}`;
+
+    console.log('[PreviewScreen] shareWebsite slug/url', {
+      slug: finalSlug,
+      url,
+    });
+
+    Share.share({
+      message: `🌐 Check out my website:\n${url}\n\nBuilt with GBN 🚀`,
+    }).catch(err => {
+      console.log('[PreviewScreen] shareWebsite error', err);
+    });
+  };
 
   return (
     <View style={styles.background}>
@@ -90,7 +117,7 @@ const PreviewScreen = ({ html, onClose, company }) => {
               <Text style={styles.closeText}>Back</Text>
             </TouchableOpacity>
           </View>
-        </Animated.View>    
+        </Animated.View>
         <View style={styles.webviewCard}>
           <WebView
             originWhitelist={['*']}
@@ -136,7 +163,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
     letterSpacing: -0.4,
     flex: 1,
-    marginTop : 35,
+    marginTop: 35,
   },
   headerButtons: {
     flexDirection: 'row',

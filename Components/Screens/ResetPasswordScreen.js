@@ -9,14 +9,13 @@ import {
   Dimensions,
 } from 'react-native';
 
-const API_URL = 'http://192.168.1.8:5001/api/';
+const API_URL = 'http://82.112.230.61:5001/api/';
 const { width } = Dimensions.get('window');
 const scale = size => (width / 375) * size;
 
 export default function ResetPasswordScreen({ route, navigation }) {
   const token = route?.params?.token;
 
-  
   console.log('🔑 ResetPasswordScreen - Received token:', token);
   console.log('🔑 Route params:', route?.params);
   console.log('🔑 Token length:', token?.length);
@@ -28,7 +27,6 @@ export default function ResetPasswordScreen({ route, navigation }) {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleReset = async () => {
-    
     if (!password || !confirmPassword) {
       Alert.alert('Error', 'Please enter all fields');
       return;
@@ -111,7 +109,7 @@ export default function ResetPasswordScreen({ route, navigation }) {
       <View style={styles.inputBox}>
         <TextInput
           placeholder="New Password"
-          placeholderTextColor="#999"
+          placeholderTextColor="#000"
           secureTextEntry
           style={styles.input}
           value={password}
@@ -123,7 +121,7 @@ export default function ResetPasswordScreen({ route, navigation }) {
       <View style={styles.inputBox}>
         <TextInput
           placeholder="Confirm Password"
-          placeholderTextColor="#999"
+          placeholderTextColor="#000"
           secureTextEntry
           style={styles.input}
           value={confirmPassword}

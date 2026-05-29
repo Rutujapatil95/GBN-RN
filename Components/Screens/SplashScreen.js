@@ -7,16 +7,44 @@ import {
   Animated,
   StatusBar,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const EXPIRY_TIME = 30 * 60 * 1000; // 30 minutes
 
 export default function SplashScreen({ navigation, route }) {
   const scaleAnim = useRef(new Animated.Value(0.6)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Check if there's a reset token from deep link
     const token = route?.params?.token;
 
-    
+    const checkLogin = async () => {
+      try {
+        const user = await AsyncStorage.getItem('userData');
+        const loginTime = await AsyncStorage.getItem('loginTime');
+
+        if (
+          user &&
+          loginTime &&
+          Date.now() - parseInt(loginTime, 10) < EXPIRY_TIME
+        ) {
+          console.log('✅ Session valid - auto-login');
+          navigation.replace('Dashboard');
+          return;
+        }
+
+        if (loginTime) {
+          console.log('⚠️ Session expired, clearing storage');
+          await AsyncStorage.clear();
+        }
+
+        navigation.replace('Login');
+      } catch (error) {
+        console.log('🚨 Splash login check failed:', error);
+        navigation.replace('Login');
+      }
+    };
+
     Animated.sequence([
       // Fade + Zoom In
       Animated.parallel([
@@ -42,12 +70,11 @@ export default function SplashScreen({ navigation, route }) {
         useNativeDriver: true,
       }),
     ]).start(() => {
-    
       if (token) {
         console.log('🔐 Deep link detected with token:', token);
         navigation.replace('ResetPassword', { token });
       } else {
-        navigation.replace('Login');
+        checkLogin();
       }
     });
   }, [route?.params?.token]);

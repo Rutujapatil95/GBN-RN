@@ -1,0 +1,2007 @@
+import React, { useEffect, useState } from 'react';
+
+import {
+  Alert,
+  ActivityIndicator,
+  Image,
+  Linking,
+  Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  SafeAreaView,
+  StatusBar,
+  Dimensions,
+} from 'react-native';
+
+import { Picker } from '@react-native-picker/picker';
+
+import { launchImageLibrary } from 'react-native-image-picker';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import axios from 'axios';
+
+import { useNavigation } from '@react-navigation/native';
+
+const { width } = Dimensions.get('window');
+
+const LOCAL_BACKEND_HOST = Platform.select({
+  android: 'http://82.112.230.61',
+  ios: 'http://82.112.230.61',
+  default: 'http://82.112.230.61',
+});
+
+const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
+
+const EditWebsiteScreen = () => {
+  const navigation = useNavigation();
+
+  const [userId, setUserId] = useState(null);
+
+  const [savingWebsite, setSavingWebsite] = useState(false);
+
+  const [websiteSlug, setWebsiteSlug] = useState('');
+
+  const [websiteMode, setWebsiteMode] = useState('service');
+
+  const [logo, setLogo] = useState(null);
+
+  const [productItems, setProductItems] = useState([]);
+
+  const [newServiceItem, setNewServiceItem] = useState({
+    title: '',
+    description: '',
+    image: null,
+  });
+
+  const [newProductItem, setNewProductItem] = useState({
+    title: '',
+    price: '',
+    description: '',
+    image: null,
+  });
+
+  const [newContactItem, setNewContactItem] = useState({
+    email: '',
+    phone: '',
+    address: '',
+  });
+
+  const [heroVideo, setHeroVideo] = useState(null);
+
+  const [videoItems, setVideoItems] = useState([]);
+
+  const [newVideoItem, setNewVideoItem] = useState({
+    title: '',
+    description: '',
+    videoUrl: '',
+    thumbnail: null,
+  });
+
+  const [editWebsiteForm, setEditWebsiteForm] = useState({
+    company: '',
+    services: [],
+    about: '',
+    theme: 'Modern',
+
+    heroTitle: '',
+    heroHighlight: '',
+    heroDescription: '',
+    heroVideo: null,
+
+    // NEW FIELDS
+    tagline: '',
+    expertise: '',
+    uniqueBusiness: '',
+    industry: '',
+    businessCategory: '',
+    growthOpportunities: '',
+    website: '',
+    linkedin: '',
+    instagram: '',
+    city: '',
+  });
+
+  const THEME_OPTIONS = ['Modern', 'Dark', 'Minimal', 'Card', 'Hero'];
+
+  // ================= LOAD =================
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    const id = await AsyncStorage.getItem('userId');
+
+    if (id) {
+      setUserId(id);
+
+      fetchWebsite(id);
+    }
+  };
+
+  const fetchWebsite = async id => {
+    try {
+      const res = await axios.get(`${BASE_URL}/api/website/website/${id}`);
+
+      console.log('WEBSITE API RESPONSE:', res.data);
+
+      const site = res.data.website;
+
+      const userData = res.data.user;
+
+      setEditWebsiteForm({
+        // ================= BASIC =================
+
+        company: site?.company || userData?.companyName || '',
+
+        services: site?.serviceItems || [],
+
+        about: site?.about || userData?.aboutBusiness || '',
+
+        theme: site?.theme || 'Modern',
+
+        // ================= HERO =================
+
+        heroTitle: site?.heroTitle || userData?.uniqueBusiness || '',
+
+        heroHighlight: site?.heroHighlight || userData?.tagline || '',
+
+        heroDescription: site?.heroDescription || userData?.expertise || '',
+
+        heroVideo: site?.heroVideo || null,
+
+        // ================= BUSINESS DETAILS =================
+
+        tagline: site?.tagline || userData?.tagline || '',
+
+        expertise: site?.expertise || userData?.expertise || '',
+
+        uniqueBusiness: site?.uniqueBusiness || userData?.uniqueBusiness || '',
+
+        industry: site?.industry || userData?.industry || '',
+
+        businessCategory:
+          site?.businessCategory || userData?.businessCategory || '',
+
+        growthOpportunities:
+          site?.growthOpportunities || userData?.growthOpportunities || '',
+
+        website: site?.website || userData?.website || '',
+
+        linkedin: site?.linkedin || userData?.linkedin || '',
+
+        instagram: site?.instagram || userData?.instagram || '',
+
+        city: site?.city || userData?.city || '',
+      });
+
+      // ================= WEBSITE SLUG =================
+
+      if (site?.slug) {
+        setWebsiteSlug(site.slug);
+      }
+
+      // ================= PRODUCTS =================
+
+      setProductItems(site?.productItems || []);
+
+      // ================= VIDEOS =================
+
+      setVideoItems(site?.videoItems || []);
+
+      if (site?.heroVideo) {
+        setHeroVideo({ uri: site.heroVideo });
+      }
+
+      // ================= CONTACT =================
+
+      if (site?.contactItems?.length > 0) {
+        setNewContactItem({
+          email: site.contactItems[0]?.email || '',
+
+          phone: site.contactItems[0]?.phone || '',
+
+          address: site.contactItems[0]?.address || '',
+        });
+      }
+    } catch (err) {
+      console.log('FETCH WEBSITE ERROR:', err?.response?.data || err);
+    }
+  };
+
+  // ================= PICKERS =================
+
+  const pickLogo = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'photo',
+      },
+      response => {
+        if (response.didCancel) return;
+
+        const asset = response.assets?.[0];
+
+        if (!asset) return;
+
+        setLogo({
+          uri: asset.uri,
+          type: asset.type,
+          name: asset.fileName || 'logo.jpg',
+        });
+      },
+    );
+  };
+
+  const pickServiceImage = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'photo',
+      },
+      response => {
+        if (response.didCancel) return;
+
+        const asset = response.assets?.[0];
+
+        if (!asset) return;
+
+        setNewServiceItem(prev => ({
+          ...prev,
+          image: {
+            uri: asset.uri,
+            type: asset.type,
+            name: asset.fileName || 'service.jpg',
+          },
+        }));
+      },
+    );
+  };
+
+  const pickProductImage = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'photo',
+      },
+      response => {
+        if (response.didCancel) return;
+
+        const asset = response.assets?.[0];
+
+        if (!asset) return;
+
+        setNewProductItem(prev => ({
+          ...prev,
+          image: {
+            uri: asset.uri,
+            type: asset.type,
+            name: asset.fileName || 'product.jpg',
+          },
+        }));
+      },
+    );
+  };
+
+  const pickHeroVideo = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'video',
+      },
+      response => {
+        if (response.didCancel) return;
+
+        const asset = response.assets?.[0];
+
+        if (!asset) return;
+
+        setHeroVideo({
+          uri: asset.uri,
+          type: asset.type,
+          name: asset.fileName || 'video.mp4',
+        });
+
+        setEditWebsiteForm(prev => ({
+          ...prev,
+          heroVideo: asset.uri,
+        }));
+      },
+    );
+  };
+
+  const pickVideoThumbnail = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'photo',
+      },
+      response => {
+        if (response.didCancel) return;
+
+        const asset = response.assets?.[0];
+
+        if (!asset) return;
+
+        setNewVideoItem(prev => ({
+          ...prev,
+          thumbnail: {
+            uri: asset.uri,
+            type: asset.type,
+            name: asset.fileName || 'thumbnail.jpg',
+          },
+        }));
+      },
+    );
+  };
+
+  // ================= SERVICES =================
+
+  const addService = () => {
+    if (!newServiceItem.title) return;
+
+    setEditWebsiteForm(prev => ({
+      ...prev,
+      services: [
+        ...prev.services,
+        {
+          title: newServiceItem.title,
+          description: newServiceItem.description,
+          image: newServiceItem.image,
+        },
+      ],
+    }));
+
+    setNewServiceItem({
+      title: '',
+      description: '',
+      image: null,
+    });
+  };
+
+  const removeService = index => {
+    const updated = [...editWebsiteForm.services];
+
+    updated.splice(index, 1);
+
+    setEditWebsiteForm(prev => ({
+      ...prev,
+      services: updated,
+    }));
+  };
+
+  // ================= VIDEOS =================
+
+  const addVideo = () => {
+    if (!newVideoItem.title || !newVideoItem.videoUrl) {
+      Alert.alert('Error', 'Please enter video title and URL');
+      return;
+    }
+
+    setVideoItems(prev => [
+      ...prev,
+      {
+        ...newVideoItem,
+        id: Date.now().toString(),
+      },
+    ]);
+
+    setNewVideoItem({
+      title: '',
+      description: '',
+      videoUrl: '',
+      thumbnail: null,
+    });
+  };
+
+  const removeVideo = index => {
+    const updated = [...videoItems];
+    updated.splice(index, 1);
+    setVideoItems(updated);
+  };
+
+  // ================= PRODUCTS =================
+
+  const addProduct = () => {
+    if (!newProductItem.title || !newProductItem.price) {
+      Alert.alert('Error', 'Enter Product Details');
+
+      return;
+    }
+
+    setProductItems(prev => [
+      ...prev,
+      {
+        ...newProductItem,
+        id: Date.now().toString(),
+      },
+    ]);
+
+    setNewProductItem({
+      title: '',
+      price: '',
+      description: '',
+      image: null,
+    });
+  };
+
+  // ================= SAVE =================
+
+  // ================= SAVE =================
+
+  const updateWebsite = async () => {
+    if (savingWebsite) return;
+
+    setSavingWebsite(true);
+
+    try {
+      const payload = {
+        // ================= BASIC =================
+
+        userId,
+
+        company: editWebsiteForm.company,
+
+        websiteMode,
+
+        theme: editWebsiteForm.theme,
+
+        // ================= HERO =================
+
+        heroTitle: editWebsiteForm.heroTitle,
+
+        heroHighlight: editWebsiteForm.heroHighlight,
+
+        heroDescription: editWebsiteForm.heroDescription,
+
+        heroVideo: editWebsiteForm.heroVideo || null,
+
+        // ================= ABOUT =================
+
+        about: editWebsiteForm.about,
+
+        // ================= SERVICES =================
+
+        serviceItems: editWebsiteForm.services,
+
+        // ================= PRODUCTS =================
+
+        productItems,
+
+        // ================= VIDEOS =================
+
+        videoItems,
+
+        // ================= BUSINESS DETAILS =================
+
+        tagline: editWebsiteForm.tagline,
+
+        expertise: editWebsiteForm.expertise,
+
+        uniqueBusiness: editWebsiteForm.uniqueBusiness,
+
+        industry: editWebsiteForm.industry,
+
+        businessCategory: editWebsiteForm.businessCategory,
+
+        growthOpportunities: editWebsiteForm.growthOpportunities,
+
+        website: editWebsiteForm.website,
+
+        linkedin: editWebsiteForm.linkedin,
+
+        instagram: editWebsiteForm.instagram,
+
+        city: editWebsiteForm.city,
+
+        // ================= CONTACT =================
+
+        contactItems: [
+          {
+            email: newContactItem.email,
+
+            phone: newContactItem.phone,
+
+            address: newContactItem.address,
+          },
+        ],
+      };
+
+      console.log('WEBSITE PAYLOAD:', payload);
+
+      const res = await axios.post(
+        `${BASE_URL}/api/website/save-website`,
+        payload,
+      );
+
+      console.log('SAVE RESPONSE:', res.data);
+
+      if (res.data.website?.slug) {
+        setWebsiteSlug(res.data.website.slug);
+      }
+
+      Alert.alert('Success', 'Website Updated Successfully');
+    } catch (err) {
+      console.log('SAVE WEBSITE ERROR:', err?.response?.data || err);
+
+      Alert.alert('Error', 'Failed To Save Website');
+    }
+
+    setSavingWebsite(false);
+  };
+
+  // ================= PREVIEW =================
+
+  const previewWebsite = () => {
+    if (!websiteSlug) {
+      Alert.alert(
+        'Save Website First',
+        'Please save your website before previewing',
+      );
+
+      return;
+    }
+
+    const url = `${BASE_URL}/site/${websiteSlug}`;
+
+    Linking.openURL(url).catch(err =>
+      Alert.alert('Error', 'Cannot open website URL'),
+    );
+  };
+
+  // ================= SHARE =================
+
+  const shareWebsite = () => {
+    if (!websiteSlug) {
+      Alert.alert('Save Website First');
+
+      return;
+    }
+
+    const url = `${BASE_URL}/site/${websiteSlug}`;
+
+    Share.share({
+      message: `Check my website ${url}`,
+    });
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar backgroundColor="#03120A" barStyle="light-content" />
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        bounces={true}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingBottom: 120,
+          flexGrow: 1,
+        }}
+      >
+        {/* ================= HEADER ================= */}
+
+        <View style={styles.header}>
+          <View style={styles.glow1} />
+
+          <View style={styles.glow2} />
+
+          <View style={styles.topBar}>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              style={styles.backBtn}
+              onPress={() => navigation.goBack()}
+            >
+              <Text style={styles.backText}>←</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.headerTitle}>Website Studio</Text>
+
+            <View style={{ width: 50 }} />
+          </View>
+
+          {/* HERO */}
+
+          <View style={styles.heroSection}>
+            <Text style={styles.heroBadge}>PREMIUM BUSINESS WEBSITE</Text>
+
+            <Text style={styles.heroHeading}>
+              Build Your{'\n'}
+              Professional Presence
+            </Text>
+
+            <Text style={styles.heroSub}>
+              Create premium service, product and hybrid business websites with
+              modern UI.
+            </Text>
+          </View>
+        </View>
+
+        {/* ================= BODY ================= */}
+
+        {/* MAIN CARD */}
+
+        <View style={styles.mainCard}>
+          {/* WEBSITE MODE */}
+
+          <Text style={styles.sectionTitle}>Website Type</Text>
+
+          <View style={styles.modeWrapper}>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              style={[
+                styles.modeCard,
+
+                websiteMode === 'service' && styles.activeMode,
+              ]}
+              onPress={() => setWebsiteMode('service')}
+            >
+              <Text style={styles.modeIcon}>🛠️</Text>
+
+              <Text
+                style={[
+                  styles.modeTitle,
+
+                  websiteMode === 'service' && styles.activeModeText,
+                ]}
+              >
+                Service
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.9}
+              style={[
+                styles.modeCard,
+
+                websiteMode === 'product' && styles.activeMode,
+              ]}
+              onPress={() => setWebsiteMode('product')}
+            >
+              <Text style={styles.modeIcon}>🛍️</Text>
+
+              <Text
+                style={[
+                  styles.modeTitle,
+
+                  websiteMode === 'product' && styles.activeModeText,
+                ]}
+              >
+                Product
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.9}
+              style={[
+                styles.modeCard,
+
+                websiteMode === 'both' && styles.activeMode,
+              ]}
+              onPress={() => setWebsiteMode('both')}
+            >
+              <Text style={styles.modeIcon}>🚀</Text>
+
+              <Text
+                style={[
+                  styles.modeTitle,
+
+                  websiteMode === 'both' && styles.activeModeText,
+                ]}
+              >
+                Hybrid
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* COMPANY */}
+
+          <Text style={styles.label}>Company Name</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Enter company name"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.company}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                company: text,
+              })
+            }
+          />
+
+          {/* HERO TITLE */}
+
+          <Text style={styles.label}>Hero Title</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Enter hero title"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.heroTitle}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                heroTitle: text,
+              })
+            }
+          />
+
+          {/* HERO HIGHLIGHT */}
+
+          <Text style={styles.label}>Hero Highlight</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Enter hero highlight"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.heroHighlight}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                heroHighlight: text,
+              })
+            }
+          />
+
+          {/* HERO DESCRIPTION */}
+
+          <Text style={styles.label}>Hero Description</Text>
+
+          <TextInput
+            style={[styles.input, styles.multiInput]}
+            multiline
+            placeholder="Describe your business..."
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.heroDescription}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                heroDescription: text,
+              })
+            }
+          />
+
+          {/* LOGO */}
+
+          <Text style={styles.label}>Company Logo</Text>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.logoPicker}
+            onPress={pickLogo}
+          >
+            {logo ? (
+              <Image
+                source={{
+                  uri: logo.uri,
+                }}
+                style={styles.logo}
+              />
+            ) : (
+              <>
+                <Text style={styles.logoPickerIcon}>⬆️</Text>
+
+                <Text style={styles.logoPickerText}>Upload Company Logo</Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          {/* HERO VIDEO */}
+
+          <Text style={styles.label}>Hero Video (Optional)</Text>
+
+          <Text style={styles.helperText}>
+            Add a video to your hero section for a more engaging experience
+          </Text>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.videoPicker}
+            onPress={pickHeroVideo}
+          >
+            {heroVideo ? (
+              <View style={styles.videoPreview}>
+                <Text style={styles.videoPickerIcon}>🎬</Text>
+                <Text style={styles.videoPickerText}>Video Selected ✓</Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.videoPickerIcon}>🎥</Text>
+
+                <Text style={styles.videoPickerText}>Upload Hero Video</Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          {/* ================= VIDEOS SECTION ================= */}
+
+          <Text style={styles.sectionTitle}>Promotional Videos</Text>
+
+          <Text style={styles.helperText}>
+            Add videos to showcase your products or services
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Video title"
+            placeholderTextColor="#94A3B8"
+            value={newVideoItem.title}
+            onChangeText={text =>
+              setNewVideoItem(prev => ({
+                ...prev,
+                title: text,
+              }))
+            }
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Video URL (YouTube, Vimeo, etc.)"
+            placeholderTextColor="#94A3B8"
+            value={newVideoItem.videoUrl}
+            onChangeText={text =>
+              setNewVideoItem(prev => ({
+                ...prev,
+                videoUrl: text,
+              }))
+            }
+          />
+
+          <TextInput
+            style={[styles.input, styles.multiInput]}
+            multiline
+            placeholder="Video description"
+            placeholderTextColor="#94A3B8"
+            value={newVideoItem.description}
+            onChangeText={text =>
+              setNewVideoItem(prev => ({
+                ...prev,
+                description: text,
+              }))
+            }
+          />
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.imagePicker}
+            onPress={pickVideoThumbnail}
+          >
+            {newVideoItem.thumbnail ? (
+              <Image
+                source={{
+                  uri: newVideoItem.thumbnail.uri,
+                }}
+                style={styles.serviceImage}
+              />
+            ) : (
+              <Text style={styles.imagePickerText}>
+                Upload Thumbnail (Optional)
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.addBtn}
+            onPress={addVideo}
+          >
+            <Text style={styles.addBtnText}>Add Video</Text>
+          </TouchableOpacity>
+
+          {videoItems.length > 0 && (
+            <>
+              <Text style={styles.label}>
+                Videos Added ({videoItems.length})
+              </Text>
+              {videoItems.map((item, index) => (
+                <View key={item.id} style={styles.videoCard}>
+                  {item.thumbnail && (
+                    <Image
+                      source={{
+                        uri: item.thumbnail.uri,
+                      }}
+                      style={styles.cardImage}
+                    />
+                  )}
+
+                  <Text style={styles.videoCardTitle}>{item.title}</Text>
+
+                  <Text style={styles.videoCardDesc}>{item.description}</Text>
+
+                  <Text style={styles.videoUrl}>📹 {item.videoUrl}</Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.removeBtn}
+                    onPress={() => removeVideo(index)}
+                  >
+                    <Text style={styles.removeText}>Remove</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </>
+          )}
+
+          {/* ================= SERVICES ================= */}
+
+          {(websiteMode === 'service' || websiteMode === 'both') && (
+            <>
+              <Text style={styles.sectionTitle}>Services</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Service title"
+                placeholderTextColor="#94A3B8"
+                value={newServiceItem.title}
+                onChangeText={text =>
+                  setNewServiceItem(prev => ({
+                    ...prev,
+                    title: text,
+                  }))
+                }
+              />
+
+              <TextInput
+                style={[styles.input, styles.multiInput]}
+                multiline
+                placeholder="Service description"
+                placeholderTextColor="#94A3B8"
+                value={newServiceItem.description}
+                onChangeText={text =>
+                  setNewServiceItem(prev => ({
+                    ...prev,
+                    description: text,
+                  }))
+                }
+              />
+
+              <TouchableOpacity
+                activeOpacity={0.9}
+                style={styles.imagePicker}
+                onPress={pickServiceImage}
+              >
+                {newServiceItem.image ? (
+                  <Image
+                    source={{
+                      uri: newServiceItem.image.uri,
+                    }}
+                    style={styles.serviceImage}
+                  />
+                ) : (
+                  <Text style={styles.imagePickerText}>
+                    Upload Service Image
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.9}
+                style={styles.addBtn}
+                onPress={addService}
+              >
+                <Text style={styles.addBtnText}>Add Service</Text>
+              </TouchableOpacity>
+
+              {editWebsiteForm.services.map((item, index) => (
+                <View key={index} style={styles.serviceCard}>
+                  {item.image && (
+                    <Image
+                      source={{
+                        uri: item.image.uri,
+                      }}
+                      style={styles.cardImage}
+                    />
+                  )}
+
+                  <Text style={styles.serviceTitle}>{item.title}</Text>
+
+                  <Text style={styles.serviceDesc}>{item.description}</Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    style={styles.removeBtn}
+                    onPress={() => removeService(index)}
+                  >
+                    <Text style={styles.removeText}>Remove</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </>
+          )}
+
+          {/* ================= PRODUCTS ================= */}
+
+          {(websiteMode === 'product' || websiteMode === 'both') && (
+            <>
+              <Text style={styles.sectionTitle}>Products</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Product name"
+                placeholderTextColor="#94A3B8"
+                value={newProductItem.title}
+                onChangeText={text =>
+                  setNewProductItem(prev => ({
+                    ...prev,
+                    title: text,
+                  }))
+                }
+              />
+
+              <TextInput
+                style={styles.input}
+                placeholder="Price"
+                placeholderTextColor="#94A3B8"
+                keyboardType="numeric"
+                value={newProductItem.price}
+                onChangeText={text =>
+                  setNewProductItem(prev => ({
+                    ...prev,
+                    price: text,
+                  }))
+                }
+              />
+
+              <TextInput
+                style={[styles.input, styles.multiInput]}
+                multiline
+                placeholder="Product description"
+                placeholderTextColor="#94A3B8"
+                value={newProductItem.description}
+                onChangeText={text =>
+                  setNewProductItem(prev => ({
+                    ...prev,
+                    description: text,
+                  }))
+                }
+              />
+
+              <TouchableOpacity
+                activeOpacity={0.9}
+                style={styles.imagePicker}
+                onPress={pickProductImage}
+              >
+                {newProductItem.image ? (
+                  <Image
+                    source={{
+                      uri: newProductItem.image.uri,
+                    }}
+                    style={styles.serviceImage}
+                  />
+                ) : (
+                  <Text style={styles.imagePickerText}>
+                    Upload Product Image
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.9}
+                style={styles.addBtn}
+                onPress={addProduct}
+              >
+                <Text style={styles.addBtnText}>Add Product</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {/* ABOUT */}
+
+          <Text style={styles.sectionTitle}>About Business</Text>
+
+          <TextInput
+            style={[styles.input, styles.multiInput]}
+            multiline
+            placeholder="About your business..."
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.about}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                about: text,
+              })
+            }
+          />
+
+          {/* ================= BUSINESS DETAILS ================= */}
+
+          <Text style={styles.sectionTitle}>Business Details</Text>
+
+          {/* TAGLINE */}
+
+          <Text style={styles.label}>Business Tagline</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Enter tagline"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.tagline}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                tagline: text,
+              })
+            }
+          />
+
+          {/* EXPERTISE */}
+
+          <Text style={styles.label}>Expertise</Text>
+
+          <TextInput
+            style={[styles.input, styles.multiInput]}
+            multiline
+            placeholder="Enter expertise"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.expertise}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                expertise: text,
+              })
+            }
+          />
+
+          {/* UNIQUE BUSINESS */}
+
+          <Text style={styles.label}>Unique Business</Text>
+
+          <TextInput
+            style={[styles.input, styles.multiInput]}
+            multiline
+            placeholder="What makes your business unique?"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.uniqueBusiness}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                uniqueBusiness: text,
+              })
+            }
+          />
+
+          {/* INDUSTRY */}
+
+          <Text style={styles.label}>Industry</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Industry"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.industry}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                industry: text,
+              })
+            }
+          />
+
+          <Text style={styles.label}>Business Category</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Business Category"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.businessCategory}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                businessCategory: text,
+              })
+            }
+          />
+
+          <Text style={styles.label}>Growth Opportunities</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Growth Opportunities"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.growthOpportunities}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                growthOpportunities: text,
+              })
+            }
+          />
+
+          {/* WEBSITE */}
+
+          <Text style={styles.label}>Website</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Website"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.website}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                website: text,
+              })
+            }
+          />
+
+          <Text style={styles.label}>LinkedIn</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="LinkedIn URL"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.linkedin}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                linkedin: text,
+              })
+            }
+          />
+
+          {/* INSTAGRAM */}
+
+          <Text style={styles.label}>Instagram</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Instagram URL"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.instagram}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                instagram: text,
+              })
+            }
+          />
+
+          {/* CITY */}
+
+          <Text style={styles.label}>City</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="City"
+            placeholderTextColor="#94A3B8"
+            value={editWebsiteForm.city}
+            onChangeText={text =>
+              setEditWebsiteForm({
+                ...editWebsiteForm,
+                city: text,
+              })
+            }
+          />
+
+          {/* CONTACT */}
+
+          <Text style={styles.sectionTitle}>Contact Information</Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Business email"
+            placeholderTextColor="#94A3B8"
+            value={newContactItem.email}
+            onChangeText={text =>
+              setNewContactItem(prev => ({
+                ...prev,
+                email: text,
+              }))
+            }
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Business phone"
+            placeholderTextColor="#94A3B8"
+            value={newContactItem.phone}
+            onChangeText={text =>
+              setNewContactItem(prev => ({
+                ...prev,
+                phone: text,
+              }))
+            }
+          />
+
+          <TextInput
+            style={[styles.input, styles.multiInput]}
+            multiline
+            placeholder="Business address"
+            placeholderTextColor="#94A3B8"
+            value={newContactItem.address}
+            onChangeText={text =>
+              setNewContactItem(prev => ({
+                ...prev,
+                address: text,
+              }))
+            }
+          />
+
+          {/* THEME */}
+
+          <Text style={styles.sectionTitle}>Website Theme</Text>
+
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={editWebsiteForm.theme}
+              onValueChange={itemValue =>
+                setEditWebsiteForm({
+                  ...editWebsiteForm,
+                  theme: itemValue,
+                })
+              }
+            >
+              {THEME_OPTIONS.map(theme => (
+                <Picker.Item key={theme} label={theme} value={theme} />
+              ))}
+            </Picker>
+          </View>
+
+          {/* BUTTONS */}
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.previewBtn}
+            onPress={previewWebsite}
+          >
+            <Text style={styles.previewText}>👁️ Preview Website</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.shareBtn}
+            onPress={shareWebsite}
+          >
+            <Text style={styles.shareText}>Share Website</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.saveBtn}
+            onPress={updateWebsite}
+          >
+            {savingWebsite ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.saveText}>Publish Website</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+export default EditWebsiteScreen;
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+
+    backgroundColor: '#F4F7F5',
+  },
+
+  // ================= HEADER =================
+
+  header: {
+    backgroundColor: '#03120A',
+
+    borderBottomLeftRadius: 42,
+    borderBottomRightRadius: 42,
+
+    paddingBottom: 36,
+
+    overflow: 'hidden',
+  },
+
+  glow1: {
+    position: 'absolute',
+
+    width: 260,
+    height: 260,
+
+    borderRadius: 160,
+
+    backgroundColor: 'rgba(22,163,74,0.08)',
+
+    right: -90,
+    top: -90,
+  },
+
+  glow2: {
+    position: 'absolute',
+
+    width: 180,
+    height: 180,
+
+    borderRadius: 100,
+
+    backgroundColor: 'rgba(255,255,255,0.04)',
+
+    left: -60,
+    bottom: -50,
+  },
+
+  // ================= TOP =================
+
+  topBar: {
+    marginTop: Platform.OS === 'android' ? 18 : 10,
+
+    flexDirection: 'row',
+
+    alignItems: 'center',
+
+    justifyContent: 'space-between',
+
+    paddingHorizontal: 20,
+  },
+
+  headerTitle: {
+    color: '#FFFFFF',
+
+    fontSize: 24,
+
+    fontWeight: '900',
+
+    letterSpacing: -0.6,
+    marginTop: 50,
+  },
+
+  // ================= HERO =================
+
+  heroSection: {
+    marginTop: 28,
+
+    paddingHorizontal: 24,
+  },
+
+  heroBadge: {
+    alignSelf: 'flex-start',
+
+    backgroundColor: 'rgba(22,163,74,0.16)',
+
+    color: '#A7F3D0',
+
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+
+    borderRadius: 18,
+
+    overflow: 'hidden',
+
+    fontSize: 11,
+
+    fontWeight: '900',
+
+    letterSpacing: 1,
+  },
+
+  heroHeading: {
+    marginTop: 24,
+
+    color: '#FFFFFF',
+
+    fontSize: 38,
+
+    lineHeight: 48,
+
+    fontWeight: '900',
+
+    letterSpacing: -1.4,
+  },
+
+  heroSub: {
+    marginTop: 18,
+
+    color: '#C7D2D9',
+
+    fontSize: 15,
+
+    lineHeight: 28,
+
+    fontWeight: '500',
+  },
+
+  // ================= MAIN =================
+
+  mainCard: {
+    backgroundColor: '#FFFFFF',
+
+    marginHorizontal: 18,
+
+    marginTop: 22,
+
+    borderRadius: 34,
+
+    padding: 22,
+
+    shadowColor: '#000',
+
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+
+    shadowOpacity: 0.06,
+
+    shadowRadius: 18,
+
+    elevation: 6,
+  },
+
+  sectionTitle: {
+    color: '#111827',
+
+    fontSize: 22,
+
+    fontWeight: '900',
+
+    marginBottom: 18,
+
+    marginTop: 14,
+  },
+
+  label: {
+    color: '#111827',
+
+    fontSize: 14,
+
+    fontWeight: '800',
+
+    marginBottom: 12,
+
+    marginTop: 8,
+  },
+
+  // ================= INPUT =================
+
+  input: {
+    backgroundColor: '#F8FAFC',
+
+    borderWidth: 1.5,
+
+    borderColor: '#E2E8F0',
+
+    borderRadius: 22,
+
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+
+    color: '#111827',
+
+    fontSize: 15,
+
+    fontWeight: '600',
+
+    marginBottom: 16,
+  },
+
+  multiInput: {
+    minHeight: 120,
+
+    textAlignVertical: 'top',
+  },
+
+  // ================= LOGO =================
+
+  logoPicker: {
+    height: 180,
+
+    backgroundColor: '#F8FAFC',
+
+    borderWidth: 2,
+
+    borderStyle: 'dashed',
+
+    borderColor: '#CBD5E1',
+
+    borderRadius: 28,
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    marginBottom: 20,
+
+    overflow: 'hidden',
+  },
+
+  logoPickerIcon: {
+    fontSize: 30,
+
+    marginBottom: 12,
+  },
+
+  logoPickerText: {
+    color: '#64748B',
+
+    fontSize: 15,
+
+    fontWeight: '800',
+  },
+
+  logo: {
+    width: '100%',
+    height: '100%',
+  },
+
+  // ================= MODE =================
+
+  modeWrapper: {
+    flexDirection: 'row',
+
+    justifyContent: 'space-between',
+
+    marginBottom: 20,
+  },
+
+  modeCard: {
+    width: '31%',
+
+    backgroundColor: '#F8FAFC',
+
+    borderRadius: 24,
+
+    paddingVertical: 22,
+
+    alignItems: 'center',
+
+    borderWidth: 1.5,
+
+    borderColor: '#E2E8F0',
+  },
+
+  activeMode: {
+    backgroundColor: '#17310F',
+
+    borderColor: '#17310F',
+
+    elevation: 6,
+  },
+
+  modeIcon: {
+    fontSize: 30,
+
+    marginBottom: 12,
+  },
+
+  modeTitle: {
+    color: '#111827',
+
+    fontSize: 14,
+
+    fontWeight: '800',
+  },
+
+  activeModeText: {
+    color: '#FFFFFF',
+  },
+
+  // ================= IMAGE PICKER =================
+
+  imagePicker: {
+    height: 160,
+
+    backgroundColor: '#F8FAFC',
+
+    borderRadius: 24,
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    borderWidth: 1.5,
+
+    borderColor: '#E2E8F0',
+
+    overflow: 'hidden',
+
+    marginBottom: 18,
+  },
+
+  imagePickerText: {
+    color: '#64748B',
+
+    fontSize: 14,
+
+    fontWeight: '800',
+  },
+
+  serviceImage: {
+    width: '100%',
+    height: '100%',
+  },
+
+  // ================= ADD BTN =================
+
+  addBtn: {
+    height: 58,
+
+    backgroundColor: '#17310F',
+
+    borderRadius: 22,
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    marginBottom: 20,
+
+    elevation: 6,
+  },
+
+  addBtnText: {
+    color: '#FFFFFF',
+
+    fontSize: 15,
+
+    fontWeight: '900',
+  },
+
+  // ================= CARD =================
+
+  serviceCard: {
+    backgroundColor: '#F8FAFC',
+
+    borderRadius: 28,
+
+    padding: 18,
+
+    marginBottom: 18,
+
+    borderWidth: 1,
+
+    borderColor: '#E2E8F0',
+  },
+
+  cardImage: {
+    width: '100%',
+    height: 180,
+
+    borderRadius: 20,
+
+    marginBottom: 16,
+  },
+
+  serviceTitle: {
+    color: '#111827',
+
+    fontSize: 18,
+
+    fontWeight: '900',
+  },
+
+  serviceDesc: {
+    color: '#64748B',
+
+    fontSize: 14,
+
+    lineHeight: 24,
+
+    marginTop: 10,
+
+    fontWeight: '500',
+  },
+
+  removeBtn: {
+    alignSelf: 'flex-start',
+
+    marginTop: 16,
+
+    backgroundColor: 'rgba(239,68,68,0.12)',
+
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+
+    borderRadius: 16,
+  },
+
+  removeText: {
+    color: '#EF4444',
+
+    fontWeight: '900',
+  },
+
+  // ================= PICKER =================
+
+  pickerContainer: {
+    backgroundColor: '#F8FAFC',
+
+    borderWidth: 1.5,
+
+    borderColor: '#E2E8F0',
+
+    borderRadius: 22,
+
+    overflow: 'hidden',
+
+    marginBottom: 20,
+  },
+
+  // ================= BUTTONS =================
+
+  previewBtn: {
+    height: 60,
+
+    backgroundColor: '#4F46E5',
+
+    borderRadius: 22,
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    marginBottom: 12,
+  },
+
+  previewText: {
+    color: '#FFFFFF',
+
+    fontSize: 16,
+
+    fontWeight: '900',
+  },
+
+  shareBtn: {
+    height: 60,
+
+    backgroundColor: '#E2E8F0',
+
+    borderRadius: 22,
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    marginBottom: 16,
+  },
+
+  shareText: {
+    color: '#111827',
+
+    fontSize: 15,
+
+    fontWeight: '900',
+  },
+
+  saveBtn: {
+    height: 64,
+
+    backgroundColor: '#17310F',
+
+    borderRadius: 24,
+
+    justifyContent: 'center',
+    alignItems: 'center',
+
+    elevation: 8,
+
+    shadowColor: '#17310F',
+
+    shadowOffset: {
+      width: 0,
+      height: 8,
+    },
+
+    shadowOpacity: 0.3,
+
+    shadowRadius: 16,
+  },
+
+  saveText: {
+    color: '#FFFFFF',
+
+    fontSize: 16,
+
+    fontWeight: '900',
+
+    letterSpacing: 0.4,
+  },
+
+  // ================= VIDEO STYLES =================
+
+  helperText: {
+    color: '#64748B',
+
+    fontSize: 12,
+
+    marginBottom: 12,
+
+    fontStyle: 'italic',
+  },
+
+  videoPicker: {
+    backgroundColor: '#F0F9FF',
+
+    borderWidth: 2,
+
+    borderColor: '#0EA5E9',
+
+    borderRadius: 20,
+
+    borderStyle: 'dashed',
+
+    padding: 36,
+
+    alignItems: 'center',
+
+    justifyContent: 'center',
+
+    marginBottom: 20,
+  },
+
+  videoPreview: {
+    alignItems: 'center',
+
+    justifyContent: 'center',
+  },
+
+  videoPickerIcon: {
+    fontSize: 48,
+
+    marginBottom: 12,
+  },
+
+  videoPickerText: {
+    color: '#0EA5E9',
+
+    fontSize: 16,
+
+    fontWeight: '600',
+
+    textAlign: 'center',
+  },
+
+  videoCard: {
+    backgroundColor: '#F8FAFC',
+
+    borderWidth: 1,
+
+    borderColor: '#E2E8F0',
+
+    borderRadius: 16,
+
+    padding: 16,
+
+    marginBottom: 16,
+
+    overflow: 'hidden',
+  },
+
+  cardImage: {
+    width: '100%',
+
+    height: 160,
+
+    borderRadius: 12,
+
+    marginBottom: 12,
+  },
+
+  videoCardTitle: {
+    color: '#111827',
+
+    fontSize: 16,
+
+    fontWeight: '700',
+
+    marginBottom: 6,
+  },
+
+  videoCardDesc: {
+    color: '#475569',
+
+    fontSize: 13,
+
+    lineHeight: 20,
+
+    marginBottom: 8,
+  },
+
+  videoUrl: {
+    color: '#0EA5E9',
+
+    fontSize: 12,
+
+    marginBottom: 12,
+
+    fontWeight: '500',
+  },
+});

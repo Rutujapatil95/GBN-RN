@@ -15,16 +15,30 @@ import { BASE_URL } from '@env';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 
-const API_URL = BASE_URL || 'http://192.168.1.8:5001/api/';
+const rawApiUrl = BASE_URL || '82.112.230.61:5001/api/';
+const API_URL = rawApiUrl.startsWith('http')
+  ? rawApiUrl
+  : `http://${rawApiUrl}`;
 
 export default function StatusScreen({ navigation }) {
   const [statusData, setStatusData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const spinValue = new Animated.Value(0);
 
   useEffect(() => {
     loadStatus();
     startSpinAnimation();
+
+    // Add timeout to prevent infinite loading
+    const timeoutId = setTimeout(() => {
+      if (loading) {
+        setLoading(false);
+        setError('Request timed out. Please check your connection and retry.');
+      }
+    }, 15000); // 15 second timeout
+
+    return () => clearTimeout(timeoutId);
   }, []);
 
   const startSpinAnimation = () => {
@@ -45,22 +59,70 @@ export default function StatusScreen({ navigation }) {
   // ✅ FIXED FUNCTION
   const loadStatus = async () => {
     try {
+      console.log('🔹 loadStatus() called');
+      console.log('🔗 Using API_URL:', API_URL);
       setLoading(true);
 
-      const userId = await AsyncStorage.getItem('userId');
+      let userId = await AsyncStorage.getItem('userId');
+      const userEmail = await AsyncStorage.getItem('userEmail');
+      const storedUserData = await AsyncStorage.getItem('userData');
 
-      console.log('UserId:', userId);
+      console.log('📦 Retrieved userId from AsyncStorage:', userId);
+      console.log('📦 Retrieved userEmail from AsyncStorage:', userEmail);
+      console.log('📦 Retrieved userData from AsyncStorage:', storedUserData);
 
-      // ❌ FIX: prevent null error
       if (!userId || userId === 'null' || userId === 'undefined') {
-        Alert.alert('Session Expired', 'Please login again');
-        navigation.navigate('Login');
+        try {
+          const parsed = storedUserData ? JSON.parse(storedUserData) : null;
+          userId = parsed?._id || parsed?.id || userId;
+          console.log('🔁 Fallback userId from stored userData:', userId);
+        } catch (parseError) {
+          console.warn(
+            '⚠️ Failed to parse stored userData:',
+            parseError.message,
+          );
+        }
+      }
+
+      if (!userId || userId === 'null' || userId === 'undefined') {
+        if (userEmail) {
+          console.log('🔁 Falling back to check status by email:', userEmail);
+          const emailResponse = await fetch(`${API_URL}auth/check-status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: userEmail }),
+          });
+          const emailData = await emailResponse.json();
+          console.log('📥 Email fallback response:', emailData);
+          if (emailResponse.ok && emailData.success) {
+            userId =
+              emailData.data?._id ||
+              emailData.data?.id ||
+              emailData?._id ||
+              emailData?.id ||
+              emailData?.user?._id ||
+              emailData?.user?.id;
+            console.log('✅ Fallback userId from email check:', userId);
+          }
+        }
+      }
+
+      if (!userId || userId === 'null' || userId === 'undefined') {
+        console.error('❌ No valid userId found in storage');
+        setError('Session expired. Please login again.');
+        setLoading(false);
+        setTimeout(() => {
+          navigation.navigate('Login');
+        }, 2000);
         return;
       }
 
       const endpoint = `${API_URL}admin/user-status?id=${userId}`;
-
-      console.log('API:', endpoint);
+      console.log('🔗 Full API endpoint:', endpoint);
+      console.log('📤 Request method: GET');
+      console.log('📤 Request headers:', {
+        'Content-Type': 'application/json',
+      });
 
       const response = await fetch(endpoint, {
         method: 'GET',
@@ -69,29 +131,41 @@ export default function StatusScreen({ navigation }) {
         },
       });
 
+      console.log('📥 Response status:', response.status);
+      console.log('📥 Response headers:', response.headers);
+
       const data = await response.json();
-      console.log('Response:', data);
+      console.log('📥 Response data:', data);
+      console.log('📥 Response success:', data.success);
+      console.log('📥 Response message:', data.message);
+      console.log('📥 Response data object:', data.data);
 
       if (!response.ok) {
-        Alert.alert('Error', data.message || 'Failed to load status');
+        console.error('❌ Response not OK:', response.status);
+        console.error('❌ Error message from backend:', data.message);
+        setError(data.message || 'Failed to load status. Please retry.');
+        setLoading(false);
         return;
       }
 
       if (data.success && data.data) {
+        console.log('✅ Status loaded successfully');
         const status = String(data.data.status || '')
           .trim()
           .toLowerCase();
         console.log(
-          'Refreshed status raw:',
+          '📊 Refreshed status raw:',
           data.data.status,
           'normalized:',
           status,
         );
         setStatusData({ ...data.data, status });
+        setError(null);
         await AsyncStorage.setItem('userStatus', status);
+        console.log('✅ User status saved to AsyncStorage:', status);
 
         if (status === 'approved') {
-          console.log('Status is approved, navigating to Generate');
+          console.log('✅ Status is approved, navigating to Generate');
           Alert.alert(
             'Approved',
             'Your account is approved. Redirecting to Generate.',
@@ -100,12 +174,19 @@ export default function StatusScreen({ navigation }) {
           return;
         }
       } else {
-        Alert.alert('Error', data.message || 'Failed to load status');
+        console.error('❌ Response success is false or no data returned');
+        console.error('❌ Backend message:', data.message);
+        setError(data.message || 'Failed to load status. Please retry.');
+        setLoading(false);
       }
     } catch (error) {
-      console.log('Error:', error);
-      Alert.alert('Error', 'Something went wrong');
+      console.error('❌ Exception in loadStatus():', error.message);
+      console.error('❌ Full error:', error);
+      console.error('❌ Error stack:', error.stack);
+      setError(`Connection error: ${error.message}`);
+      setLoading(false);
     } finally {
+      console.log('🔹 loadStatus() finally block - setting loading to false');
       setLoading(false);
     }
   };
@@ -123,13 +204,52 @@ export default function StatusScreen({ navigation }) {
   }
 
   // ❌ ERROR UI
-  if (!statusData) {
+  if (error) {
+    return (
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor="#2F4F1E" />
+        <View style={styles.errorContainer}>
+          <MaterialIcon name="alert-circle" size={80} color="#E74C3C" />
+          <Text style={styles.errorTitle}>Unable to Load Status</Text>
+          <Text style={styles.errorMessage}>{error}</Text>
+
+          <TouchableOpacity
+            style={styles.errorRetryButton}
+            onPress={() => {
+              setError(null);
+              setLoading(true);
+              loadStatus();
+            }}
+          >
+            <MaterialIcon name="refresh" size={20} color="#fff" />
+            <Text style={styles.errorRetryText}>Try Again</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.errorBackButton}
+            onPress={() => navigation.navigate('Login')}
+          >
+            <Text style={styles.errorBackText}>Back to Login</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // ❌ NO DATA UI
+  if (!statusData && !loading) {
     return (
       <View style={styles.container}>
         <MaterialIcon name="alert-circle" size={60} color="red" />
         <Text style={{ marginTop: 10 }}>Unable to load status</Text>
 
-        <TouchableOpacity style={styles.retryButton} onPress={loadStatus}>
+        <TouchableOpacity
+          style={styles.retryButton}
+          onPress={() => {
+            setLoading(true);
+            loadStatus();
+          }}
+        >
           <Text style={{ color: '#fff' }}>Retry</Text>
         </TouchableOpacity>
       </View>
@@ -196,13 +316,11 @@ export default function StatusScreen({ navigation }) {
         </Text>
 
         <View style={styles.detailRow}>
-
           <Text style={styles.detailText}>
             {statusData.name || 'Registered user'}
           </Text>
         </View>
         <View style={styles.detailRow}>
-        
           <Text style={styles.detailText}>
             {statusData.email || 'No email available'}
           </Text>
@@ -216,7 +334,7 @@ export default function StatusScreen({ navigation }) {
         {statusData.status === 'approved' && (
           <TouchableOpacity
             style={styles.primaryButton}
-            onPress={() => Linking.openURL('http://192.168.1.9:5000')}
+            onPress={() => Linking.openURL('http://192.168.1.19:5003')}
           >
             <Text style={styles.btnText}>Open Dashboard</Text>
           </TouchableOpacity>
@@ -414,5 +532,64 @@ const styles = StyleSheet.create({
     backgroundColor: '#F6AD55',
     padding: 12,
     borderRadius: 12,
+  },
+
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#1F2937',
+    marginTop: 20,
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+
+  errorMessage: {
+    fontSize: 15,
+    color: '#4A5568',
+    textAlign: 'center',
+    marginBottom: 30,
+    lineHeight: 22,
+  },
+
+  errorRetryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E74C3C',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    marginBottom: 12,
+    width: '100%',
+  },
+
+  errorRetryText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+    marginLeft: 8,
+  },
+
+  errorBackButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#2F4F1E',
+    width: '100%',
+    alignItems: 'center',
+  },
+
+  errorBackText: {
+    color: '#2F4F1E',
+    fontSize: 16,
+    fontWeight: '700',
   },
 });
