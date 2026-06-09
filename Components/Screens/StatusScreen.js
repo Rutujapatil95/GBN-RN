@@ -15,7 +15,7 @@ import { BASE_URL } from '@env';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 
-const rawApiUrl = BASE_URL || '82.112.230.61:5001/api/';
+const rawApiUrl = BASE_URL || '192.168.14.149:5001/api/';
 const API_URL = rawApiUrl.startsWith('http')
   ? rawApiUrl
   : `http://${rawApiUrl}`;

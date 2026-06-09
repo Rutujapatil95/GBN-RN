@@ -1,4 +1,3 @@
-import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,11 +8,34 @@ import {
   ScrollView,
   TouchableOpacity,
   Animated,
+  ActivityIndicator,
 } from 'react-native';
+import { BASE_URL } from '@env';
+import React, { useEffect, useRef, useState } from 'react';
 
 const DashboardScreen = ({ navigation }) => {
+  const [chapters, setChapters] = useState([]);
+  const [loading, setLoading] = useState(true);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+
   const slideAnim = useRef(new Animated.Value(40)).current;
+
+  useEffect(() => {
+    getChapters();
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 1200,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 1000,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
 
   useEffect(() => {
     Animated.parallel([
@@ -31,7 +53,48 @@ const DashboardScreen = ({ navigation }) => {
     ]).start();
   }, []);
 
-  const chapters = ['Pune', 'Kolhapur', 'Nashik', 'Sangli', 'Mumbai'];
+  const getChapters = async () => {
+    setLoading(true);
+    try {
+      console.log('Fetching all cities...');
+      // First get all cities
+      const citiesResponse = await fetch(`${BASE_URL}chapters/cities`);
+      const citiesJson = await citiesResponse.json();
+      console.log('Cities response:', citiesJson);
+
+      if (citiesJson.success && citiesJson.data && citiesJson.data.length > 0) {
+        // Then fetch chapters for each city
+        const allChapters = [];
+
+        for (const city of citiesJson.data) {
+          try {
+            const response = await fetch(
+              `${BASE_URL}chapters/chapters-by-city/${city}`,
+            );
+            const json = await response.json();
+
+            if (json.success && json.data) {
+              allChapters.push(...json.data);
+              console.log(`Chapters loaded for ${city}:`, json.data);
+            }
+          } catch (cityError) {
+            console.log(`Error fetching chapters for ${city}:`, cityError);
+          }
+        }
+
+        console.log('All chapters:', allChapters);
+        setChapters(allChapters);
+      } else {
+        console.log('No cities found');
+        setChapters([]);
+      }
+    } catch (error) {
+      console.log('Chapter Error:', error);
+      setChapters([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const features = [
     'Meeting Flyer',
@@ -49,68 +112,58 @@ const DashboardScreen = ({ navigation }) => {
         contentContainerStyle={{ paddingBottom: 40 }}
       >
         {/* HEADER */}
-       {/* PREMIUM HEADER */}
-<Animated.View
-  style={[
-    styles.header,
-    {
-      opacity: fadeAnim,
-      transform: [{translateY: slideAnim}],
-    },
-  ]}>
+        {/* PREMIUM HEADER */}
+        <Animated.View
+          style={[
+            styles.header,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}
+        >
+          {/* TOP GLOW */}
+          <View style={styles.topGlow} />
 
-  {/* TOP GLOW */}
-  <View style={styles.topGlow} />
+          {/* LOGO CONTAINER */}
+          <View style={styles.logoContainer}>
+            <Image
+              source={require('../Images/logo.jpeg')}
+              style={styles.logo}
+            />
+          </View>
 
-  {/* LOGO CONTAINER */}
-  <View style={styles.logoContainer}>
+          {/* APP NAME */}
+          <Text style={styles.title}>Grow Business Network</Text>
 
-    <Image
-      source={require('../Images/logo.jpeg')}
-      style={styles.logo}
-    />
+          {/* SUB TITLE */}
+          <Text style={styles.tagline}>
+            India's Professional Business Community
+          </Text>
 
-  </View>
+          {/* SMALL DESCRIPTION */}
+          <Text style={styles.headerDescription}>
+            Connect entrepreneurs, startups & professionals across powerful
+            business chapters.
+          </Text>
 
-  {/* APP NAME */}
-  <Text style={styles.title}>
-    Grow Business Network
-  </Text>
+          {/* BADGES */}
+          <View style={styles.badgeRow}>
+            <View style={styles.badge}>
+              <View style={styles.orangeDot} />
 
-  {/* SUB TITLE */}
-  <Text style={styles.tagline}>
-    India's Professional Business Community
-  </Text>
+              <Text style={styles.badgeText}>Trusted Network</Text>
+            </View>
 
-  {/* SMALL DESCRIPTION */}
-  <Text style={styles.headerDescription}>
-    Connect entrepreneurs, startups & professionals
-    across powerful business chapters.
-  </Text>
+            <View style={styles.badge}>
+              <View style={styles.orangeDot} />
 
-  {/* BADGES */}
-  <View style={styles.badgeRow}>
+              <Text style={styles.badgeText}>Esta. Date 24 oct 2022</Text>
+            </View>
+          </View>
 
-    <View style={styles.badge}>
-      <View style={styles.orangeDot} />
-
-      <Text style={styles.badgeText}>
-        Trusted Network
-      </Text>
-    </View>
-
-    <View style={styles.badge}>
-      <View style={styles.orangeDot} />
-
-      <Text style={styles.badgeText}>
-       Esta. Date 24 oct 2022
-      </Text>
-    </View>
-
-  </View>
-
-  {/* STATS */}
-  {/* <View style={styles.statsContainer}>
+          {/* STATS */}
+          {/* <View style={styles.statsContainer}>
 
     <View style={styles.statCard}>
 
@@ -153,8 +206,7 @@ const DashboardScreen = ({ navigation }) => {
     </View>
 
   </View> */}
-
-</Animated.View>
+        </Animated.View>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Leadership Team</Text>
 
@@ -261,17 +313,38 @@ const DashboardScreen = ({ navigation }) => {
 
           <View style={styles.line} />
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {chapters.map((item, index) => (
-              <TouchableOpacity
-                key={index}
-                activeOpacity={0.8}
-                style={styles.chapterCard}
-              >
-                <Text style={styles.chapterText}>{item}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#17310F" />
+              <Text style={styles.loadingText}>Loading chapters...</Text>
+            </View>
+          ) : chapters.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chapterScrollContent}
+            >
+              {chapters.map((item, index) => (
+                <TouchableOpacity
+                  key={item._id || index}
+                  activeOpacity={0.8}
+                  style={styles.chapterCard}
+                  onPress={() =>
+                    navigation.navigate('MembersScreen', {
+                      chapterId: item._id,
+                      chapterName: item.name,
+                    })
+                  }
+                >
+                  <Text style={styles.chapterText}>{item.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          ) : (
+            <View style={styles.emptyChapterContainer}>
+              <Text style={styles.noChapterText}>No chapters available</Text>
+            </View>
+          )}
         </View>
 
         {/* EVENT */}
@@ -329,134 +402,134 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F5F4',
   },
 
-header: {
-  backgroundColor: '#17310F',
-  paddingTop: 35,
-  paddingBottom: 45,
-  paddingHorizontal: 24,
-  borderBottomLeftRadius: 42,
-  borderBottomRightRadius: 42,
-  alignItems: 'center',
-  overflow: 'hidden',
-},
+  header: {
+    backgroundColor: '#17310F',
+    paddingTop: 35,
+    paddingBottom: 45,
+    paddingHorizontal: 24,
+    borderBottomLeftRadius: 42,
+    borderBottomRightRadius: 42,
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
 
-topGlow: {
-  position: 'absolute',
-  width: 260,
-  height: 260,
-  borderRadius: 140,
-  backgroundColor: 'rgba(255,255,255,0.05)',
-  top: -120,
-  right: -80,
-},
+  topGlow: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+    borderRadius: 140,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    top: -120,
+    right: -80,
+  },
 
-logoContainer: {
-  width: 110,
-  height: 110,
-  borderRadius: 30,
-  backgroundColor: 'rgba(255,255,255,0.08)',
-  justifyContent: 'center',
-  alignItems: 'center',
-  borderWidth: 1,
-  borderColor: 'rgba(255,255,255,0.08)',
-},
+  logoContainer: {
+    width: 110,
+    height: 110,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
 
-logo: {
-  width: 88,
-  height: 88,
-  resizeMode: 'contain',
-  borderRadius: 20,
-},
+  logo: {
+    width: 88,
+    height: 88,
+    resizeMode: 'contain',
+    borderRadius: 20,
+  },
 
-title: {
-  color: '#FFFFFF',
-  fontSize: 32,
-  fontWeight: '800',
-  marginTop: 24,
-  textAlign: 'center',
-  letterSpacing: 0.5,
-},
+  title: {
+    color: '#FFFFFF',
+    fontSize: 32,
+    fontWeight: '800',
+    marginTop: 24,
+    textAlign: 'center',
+    letterSpacing: 0.5,
+  },
 
-tagline: {
-  color: '#D1D5DB',
-  fontSize: 15,
-  marginTop: 12,
-  letterSpacing: 1,
-},
+  tagline: {
+    color: '#D1D5DB',
+    fontSize: 15,
+    marginTop: 12,
+    letterSpacing: 1,
+  },
 
-headerDescription: {
-  color: '#BFC8C2',
-  fontSize: 14,
-  lineHeight: 24,
-  textAlign: 'center',
-  marginTop: 18,
-  paddingHorizontal: 12,
-},
+  headerDescription: {
+    color: '#BFC8C2',
+    fontSize: 14,
+    lineHeight: 24,
+    textAlign: 'center',
+    marginTop: 18,
+    paddingHorizontal: 12,
+  },
 
-badgeRow: {
-  flexDirection: 'row',
-  marginTop: 24,
-},
+  badgeRow: {
+    flexDirection: 'row',
+    marginTop: 24,
+  },
 
-badge: {
-  backgroundColor: 'rgba(255,255,255,0.08)',
-  paddingHorizontal: 16,
-  paddingVertical: 10,
-  borderRadius: 30,
-  flexDirection: 'row',
-  alignItems: 'center',
-  marginHorizontal: 6,
-},
+  badge: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 6,
+  },
 
-badgeText: {
-  color: '#FFFFFF',
-  fontSize: 13,
-  fontWeight: '600',
-  marginLeft: 8,
-},
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
 
-orangeDot: {
-  width: 10,
-  height: 10,
-  borderRadius: 10,
-  backgroundColor: '#FF6B00',
-},
+  orangeDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 10,
+    backgroundColor: '#FF6B00',
+  },
 
-statsContainer: {
-  backgroundColor: '#FFFFFF',
-  width: '100%',
-  marginTop: 28,
-  borderRadius: 28,
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  paddingVertical: 20,
-  elevation: 8,
-},
+  statsContainer: {
+    backgroundColor: '#FFFFFF',
+    width: '100%',
+    marginTop: 28,
+    borderRadius: 28,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 20,
+    elevation: 8,
+  },
 
-statCard: {
-  flex: 1,
-  alignItems: 'center',
-},
+  statCard: {
+    flex: 1,
+    alignItems: 'center',
+  },
 
-statNumber: {
-  color: '#17310F',
-  fontSize: 24,
-  fontWeight: '800',
-},
+  statNumber: {
+    color: '#17310F',
+    fontSize: 24,
+    fontWeight: '800',
+  },
 
-statLabel: {
-  color: '#6B7280',
-  marginTop: 6,
-  fontSize: 13,
-  fontWeight: '600',
-},
+  statLabel: {
+    color: '#6B7280',
+    marginTop: 6,
+    fontSize: 13,
+    fontWeight: '600',
+  },
 
-statDivider: {
-  width: 1,
-  height: 40,
-  backgroundColor: '#E5E7EB',
-},
+  statDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: '#E5E7EB',
+  },
   logo: {
     width: 90,
     height: 90,
@@ -638,5 +711,44 @@ statDivider: {
     fontSize: 18,
     fontWeight: '700',
     letterSpacing: 0.5,
+  },
+
+  noChapterText: {
+    color: '#6B7280',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginVertical: 20,
+  },
+
+  chapterScrollContent: {
+    paddingRight: 18,
+    paddingVertical: 8,
+  },
+
+  emptyChapterContainer: {
+    paddingVertical: 20,
+    paddingHorizontal: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    marginBottom: 10,
+  },
+
+  loadingContainer: {
+    paddingVertical: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  loadingText: {
+    marginTop: 10,
+    color: '#6B7280',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  chapterScrollContent: {
+    paddingRight: 18,
+    paddingVertical: 8,
   },
 });

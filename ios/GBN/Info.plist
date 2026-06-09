@@ -63,10 +63,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.gbn.app</string>
+			<string>com.growbusinessnetwork.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>gbn</string>
+				<string>growbusinessnetwork</string>
 			</array>
 		</dict>
 	</array>

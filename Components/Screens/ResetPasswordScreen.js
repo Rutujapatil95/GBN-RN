@@ -8,8 +8,9 @@ import {
   StyleSheet,
   Dimensions,
 } from 'react-native';
+import { BASE_URL } from '@env';
 
-const API_URL = 'http://82.112.230.61:5001/api/';
+const API_URL = BASE_URL;
 const { width } = Dimensions.get('window');
 const scale = size => (width / 375) * size;
 

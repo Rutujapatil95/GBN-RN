@@ -13,9 +13,12 @@ import {
   TextInput,
   Animated,
   Dimensions,
+  Linking,
+  Alert,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
+import { BASE_URL } from '@env';
 
 const MembersScreen = ({ navigation, route }) => {
   const { chapterId, chapterName } = route.params;
@@ -48,21 +51,27 @@ const MembersScreen = ({ navigation, route }) => {
   // ================= FETCH MEMBERS =================
 
   const fetchMembers = async () => {
+    if (!chapterId) return;
+
     try {
       setLoading(true);
 
-      const response = await fetch(
-        `http://82.112.230.61:5001/api/users/chapter/${chapterId}`,
-      );
+      const response = await fetch(`${BASE_URL}users/chapter/${chapterId}`);
 
       const json = await response.json();
 
       if (json.success) {
-        setMembers(json.data);
-        setFilteredMembers(json.data);
+        setMembers(json.data || []);
+        setFilteredMembers(json.data || []);
+      } else {
+        console.log('Members fetch failed:', json);
+        setMembers([]);
+        setFilteredMembers([]);
       }
     } catch (error) {
       console.log(error);
+      setMembers([]);
+      setFilteredMembers([]);
     }
 
     setLoading(false);
@@ -82,87 +91,156 @@ const MembersScreen = ({ navigation, route }) => {
     setFilteredMembers(filtered);
   };
 
+  const getSiteUrl = slug => {
+    if (!slug) return null;
+    return `${BASE_URL.replace(/\/api\/?$/, '')}/site/${slug}`;
+  };
+
+  const openMemberWebsite = async item => {
+    if (item.websiteSlug) {
+      const url = getSiteUrl(item.websiteSlug);
+      if (url) {
+        return Linking.openURL(url).catch(() =>
+          Alert.alert('Unable to open website'),
+        );
+      }
+    }
+
+    if (item.website && item.website.trim()) {
+      const rawUrl = item.website.trim();
+      const url = rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`;
+      return Linking.openURL(url).catch(() =>
+        Alert.alert('Unable to open website'),
+      );
+    }
+
+    try {
+      const response = await fetch(`${BASE_URL}website/website/${item._id}`);
+      const json = await response.json();
+      if (json.success && json.website?.slug) {
+        const url = getSiteUrl(json.website.slug);
+        if (url) {
+          return Linking.openURL(url).catch(() =>
+            Alert.alert('Unable to open website'),
+          );
+        }
+      }
+      Alert.alert(
+        'Website not found',
+        'This member has not created a website yet.',
+      );
+    } catch (error) {
+      console.log(error);
+      Alert.alert('Error', 'Unable to fetch website details.');
+    }
+  };
+
   // ================= MEMBER CARD =================
 
-  const renderMember = ({ item }) => (
-    <Animated.View
-      style={{
-        opacity: fadeAnim,
-        transform: [{ translateY: slideAnim }],
-      }}
-    >
-      <TouchableOpacity
-        activeOpacity={0.92}
-        style={styles.memberCard}
-        onPress={() =>
-          navigation.navigate('ProfileScreen', {
-            user: item,
-          })
-        }
+  const renderMember = ({ item }) => {
+    const hasWebsite = Boolean(item.websiteSlug || item.website?.trim());
+
+    return (
+      <Animated.View
+        style={{
+          opacity: fadeAnim,
+          transform: [{ translateY: slideAnim }],
+        }}
       >
-        {/* TOP ACCENT */}
+        <TouchableOpacity
+          activeOpacity={0.92}
+          style={styles.memberCard}
+          onPress={() =>
+            navigation.navigate('ProfileScreen', {
+              user: item,
+            })
+          }
+        >
+          {/* TOP ACCENT */}
 
-        <View style={styles.topBar} />
+          <View style={styles.topBar} />
 
-        {/* MEMBER ROW */}
+          {/* MEMBER ROW */}
 
-        <View style={styles.memberTop}>
-          {/* IMAGE */}
+          <View style={styles.memberTop}>
+            {/* IMAGE */}
 
-          <View style={styles.imageOuter}>
-            <Image
-              source={
-                item.profileImage
-                  ? { uri: item.profileImage }
-                  : require('../Images/user.png')
-              }
-              style={styles.profileImage}
-            />
-          </View>
-
-          {/* CONTENT */}
-
-          <View style={styles.memberContent}>
-            {/* NAME + VERIFIED */}
-
-            <View style={styles.nameRow}>
-              <Text numberOfLines={1} style={styles.memberName}>
-                {item.name}
-              </Text>
-
-              <View style={styles.verifyBadge}>
-                <Text style={styles.verifyText}>VERIFIED</Text>
-              </View>
+            <View style={styles.imageOuter}>
+              <Image
+                source={
+                  item.profileImage
+                    ? { uri: item.profileImage }
+                    : require('../Images/user.png')
+                }
+                style={styles.profileImage}
+              />
             </View>
 
-            {/* COMPANY */}
+            {/* CONTENT */}
 
-            <Text numberOfLines={1} style={styles.companyName}>
-              {item.companyName || 'Business Company'}
-            </Text>
+            <View style={styles.memberContent}>
+              {/* NAME + VERIFIED */}
 
-            {/* CITY */}
+              <View style={styles.nameRow}>
+                <Text numberOfLines={1} style={styles.memberName}>
+                  {item.name}
+                </Text>
 
-            <Text style={styles.cityText}>📍 {item.city || 'India'}</Text>
+                <View style={styles.verifyBadge}>
+                  <Text style={styles.verifyText}>VERIFIED</Text>
+                </View>
+              </View>
 
-            {/* BUTTON */}
+              {/* COMPANY */}
 
-            <TouchableOpacity
-              activeOpacity={0.9}
-              style={styles.profileButton}
-              onPress={() =>
-                navigation.navigate('ProfileScreen', {
-                  user: item,
-                })
-              }
-            >
-              <Text style={styles.profileButtonText}>View Profile </Text>
-            </TouchableOpacity>
+              <Text numberOfLines={1} style={styles.companyName}>
+                {item.companyName || 'Business Company'}
+              </Text>
+
+              {/* CITY */}
+
+              <Text style={styles.cityText}>📍 {item.city || 'India'}</Text>
+
+              {/* WEBSITE STATUS */}
+
+              <Text style={styles.websiteStatusText}>
+                {hasWebsite ? 'Website available' : 'No website created yet'}
+              </Text>
+
+              {/* BUTTON ROW */}
+
+              <View style={styles.buttonRow}>
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  style={styles.smallButton}
+                  onPress={() =>
+                    navigation.navigate('ProfileScreen', {
+                      user: item,
+                    })
+                  }
+                >
+                  <Text style={styles.smallButtonText}>View Profile</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  style={[
+                    styles.smallButton,
+                    hasWebsite
+                      ? styles.websiteButton
+                      : styles.websiteButtonDisabled,
+                  ]}
+                  onPress={() => openMemberWebsite(item)}
+                >
+                  <Text style={styles.smallButtonText}>View Website</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
-        </View>
-      </TouchableOpacity>
-    </Animated.View>
-  );
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -224,7 +302,7 @@ const MembersScreen = ({ navigation, route }) => {
           color="#17310F"
           style={{ marginTop: 40 }}
         />
-      ) : (
+      ) : filteredMembers.length > 0 ? (
         <FlatList
           data={filteredMembers}
           renderItem={renderMember}
@@ -236,6 +314,12 @@ const MembersScreen = ({ navigation, route }) => {
             paddingBottom: 40,
           }}
         />
+      ) : (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyStateText}>
+            No members found for this chapter yet.
+          </Text>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -564,5 +648,54 @@ const styles = StyleSheet.create({
     fontSize: 11,
 
     fontWeight: '700',
+  },
+
+  websiteStatusText: {
+    marginTop: 10,
+    color: '#4B5563',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+
+  smallButton: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#17310F',
+    marginTop: 14,
+    marginRight: 10,
+  },
+
+  websiteButton: {
+    backgroundColor: '#0B6E4F',
+    marginRight: 0,
+  },
+
+  websiteButtonDisabled: {
+    backgroundColor: '#D1D5DB',
+  },
+
+  smallButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 30,
+    marginTop: 40,
+  },
+
+  emptyStateText: {
+    color: '#6B7280',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 24,
   },
 });

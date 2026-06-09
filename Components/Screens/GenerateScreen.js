@@ -20,6 +20,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { launchImageLibrary } from 'react-native-image-picker';
 import PreviewScreen from './PreviewScreen';
+import { BASE_URL } from '@env';
 
 const windowWidth = Dimensions.get('window').width;
 const windowHeight = Dimensions.get('window').height;
@@ -93,11 +94,11 @@ const GenerateScreen = ({ navigation }) => {
   }, [userId]);
 
   const BACKEND_HOST = Platform.select({
-    android: 'http://82.112.230.61',
-    ios: 'http://82.112.230.61',
-    default: 'http://82.112.230.61',
+    android: 'http://192.168.14.149',
+    ios: 'http://192.168.14.149',
+    default: 'http://192.168.14.149',
   });
-  const BASE_URL = `${BACKEND_HOST}:5001`;
+  // const BASE_URL = `${BACKEND_HOST}:5001`;
   const PYTHON_BACKEND_PORT = 5002;
   const PYTHON_BACKEND_URL = `${BACKEND_HOST}:${PYTHON_BACKEND_PORT}`;
   console.log('Python Backend URL:', PYTHON_BACKEND_URL);
@@ -155,7 +156,7 @@ const GenerateScreen = ({ navigation }) => {
       return;
     }
 
-    const url = `${BASE_URL}/site/${slug}`;
+    const url = `${BASE_URL.replace(/\/api\/?$/, '')}/site/${slug}`;
 
     Share.share({
       message: `Check out my website: ${url}`,

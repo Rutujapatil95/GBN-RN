@@ -15,10 +15,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '@env';
 import Icon from 'react-native-vector-icons/Ionicons';
 
-const rawApiUrl =  '82.112.230.61:5001/api/';
-const API_URL = rawApiUrl.startsWith('http')
-  ? rawApiUrl
-  : `http://${rawApiUrl}`;
+
+// const rawApiUrl =  '192.168.14.149:5001/api/';
+const API_URL = BASE_URL;
 
 const { width, height } = Dimensions.get('window');
 
@@ -28,6 +27,7 @@ export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [secure, setSecure] = useState(true);
+
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
@@ -50,7 +50,7 @@ export default function LoginScreen({ navigation }) {
       console.log('👉 Payload:', {
         email: email.trim(),
         password: password.trim(),
-      });
+      }); 
 
       const response = await fetch(`${API_URL}auth/login`, {
         method: 'POST',

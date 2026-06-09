@@ -22,6 +22,7 @@ import { Picker } from '@react-native-picker/picker';
 import axios from 'axios';
 import PreviewScreen from './PreviewScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BASE_URL } from '@env';
 
 if (Platform.OS === 'android') {
   UIManager.setLayoutAnimationEnabledExperimental?.(true);
@@ -33,7 +34,7 @@ const AllProfilesScreen = () => {
   const navigation = useNavigation();
   const [data, setData] = useState([]);
   const [search, setSearch] = useState('');
-const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [selectedHtml, setSelectedHtml] = useState(null);
   const [previewCompany, setPreviewCompany] = useState('');
   const [expandedId, setExpandedId] = useState(null);
@@ -60,12 +61,12 @@ const [searchLoading, setSearchLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
 
   const LOCAL_BACKEND_HOST = Platform.select({
-    android: 'http://82.112.230.61',
-    ios: 'http://82.112.230.61',
-    default: 'http://82.112.230.61',
+    android: 'http://192.168.14.149',
+    ios: 'http://192.168.14.149',
+    default: 'http://192.168.14.149',
   });
 
-  const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
+  // const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
   const PYTHON_URL = `${LOCAL_BACKEND_HOST}:5002`;
 
   useEffect(() => {
@@ -92,9 +93,9 @@ const [searchLoading, setSearchLoading] = useState(false);
     loadUser();
   }, []);
 
-useEffect(() => {
-  fetchUsers('');
-}, []);
+  useEffect(() => {
+    fetchUsers('');
+  }, []);
 
   useEffect(() => {
     const subscription = AppState.addEventListener(
@@ -136,29 +137,29 @@ useEffect(() => {
     return `${BASE_URL}/${path.replace(/\\/g, '/')}`;
   };
 
- const fetchUsers = async (searchText = '') => {
-  try {
-    searchText ? setSearchLoading(true) : setLoading(true);
+  const fetchUsers = async (searchText = '') => {
+    try {
+      searchText ? setSearchLoading(true) : setLoading(true);
 
-    const url = searchText
-      ? `${BASE_URL}/api/member/search?search=${searchText}`
-      : `${BASE_URL}/api/member/list?page=1&limit=50`;
+      const url = searchText
+        ? `${BASE_URL}/api/member/search?search=${searchText}`
+        : `${BASE_URL}/api/member/list?page=1&limit=50`;
 
-    const res = await axios.get(url);
+      const res = await axios.get(url);
 
-    setData(res.data.data || []);
-  } catch (err) {
-    console.log('FETCH ERROR:', err);
-  }
+      setData(res.data.data || []);
+    } catch (err) {
+      console.log('FETCH ERROR:', err);
+    }
 
-  setLoading(false);
-  setSearchLoading(false);
-};
+    setLoading(false);
+    setSearchLoading(false);
+  };
 
-const handleSearch = text => {
-  setSearch(text);
-  fetchUsers(text);
-};
+  const handleSearch = text => {
+    setSearch(text);
+    fetchUsers(text);
+  };
 
   const fetchCurrentUser = async () => {
     try {
@@ -468,8 +469,7 @@ const handleSearch = text => {
     }
 
     const slug = editWebsiteForm.company.toLowerCase().replace(/\s+/g, '-');
-
-    const url = `${BASE_URL}/site/${slug}`;
+    const url = `${BASE_URL.replace(/\/api\/?$/, '')}/site/${slug}`;
 
     Share.share({
       message: `Check my website: ${url}`,
@@ -668,23 +668,21 @@ const handleSearch = text => {
       </View> */}
 
       {/* ================= SEARCH BAR ================= */}
-<View style={styles.searchContainer}>
-  <View style={styles.searchBox}>
-    <Text style={styles.searchIcon}>🔍</Text>
+      <View style={styles.searchContainer}>
+        <View style={styles.searchBox}>
+          <Text style={styles.searchIcon}>🔍</Text>
 
-    <TextInput
-      placeholder="Search by name, company, mobile, chapter..."
-      placeholderTextColor="#94a3b8"
-      value={search}
-      onChangeText={handleSearch}
-      style={styles.searchInput}
-    />
+          <TextInput
+            placeholder="Search by name, company, mobile, chapter..."
+            placeholderTextColor="#94a3b8"
+            value={search}
+            onChangeText={handleSearch}
+            style={styles.searchInput}
+          />
 
-    {searchLoading && (
-      <ActivityIndicator size="small" color="#2F4F1E" />
-    )}
-  </View>
-</View>
+          {searchLoading && <ActivityIndicator size="small" color="#2F4F1E" />}
+        </View>
+      </View>
 
       {/* ================= LIST ================= */}
       <View style={styles.container}>
@@ -1153,38 +1151,38 @@ const styles = StyleSheet.create({
   },
   // ================= SEARCH =================
 
-searchContainer: {
-  paddingHorizontal: 16,
-  
-  marginTop: 16,
-},
+  searchContainer: {
+    paddingHorizontal: 16,
 
-searchBox: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  backgroundColor: '#fff',
-  borderRadius: 16,
-  paddingHorizontal: 14,
-  height: 56,
-  elevation: 5,
-  shadowColor: '#000',
-  shadowOpacity: 0.08,
-  shadowRadius: 8,
-  shadowOffset: {
-    width: 0,
-    height: 3,
+    marginTop: 16,
   },
-},
 
-searchIcon: {
-  fontSize: 18,
-  marginRight: 10,
-},
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    height: 56,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+  },
 
-searchInput: {
-  flex: 1,
-  fontSize: 15,
-  color: '#111827',
-  fontWeight: '600',
-},
+  searchIcon: {
+    fontSize: 18,
+    marginRight: 10,
+  },
+
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#111827',
+    fontWeight: '600',
+  },
 });

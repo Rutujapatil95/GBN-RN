@@ -14,6 +14,7 @@ import {
   Dimensions,
   ScrollView,
 } from 'react-native';
+import { BASE_URL } from '@env';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -26,6 +27,7 @@ const SelectChapterScreen = ({ navigation }) => {
   const [selectedCity, setSelectedCity] = useState(null);
 
   const [chapters, setChapters] = useState([]);
+  const [noChapterFound, setNoChapterFound] = useState(false);
 
   const [loading, setLoading] = useState(false);
 
@@ -59,9 +61,7 @@ const SelectChapterScreen = ({ navigation }) => {
 
   const getCities = async () => {
     try {
-      const response = await fetch(
-        'http://82.112.230.61:5001/api/chapters/cities',
-      );
+      const response = await fetch(`${BASE_URL}chapters/cities`);
 
       const json = await response.json();
 
@@ -77,21 +77,25 @@ const SelectChapterScreen = ({ navigation }) => {
       console.log(error);
     }
   };
-
   const getChapters = async city => {
     setSelectedCity(city);
-
     setLoading(true);
+    setNoChapterFound(false);
 
     try {
       const response = await fetch(
-        `http://82.112.230.61:5001/api/chapters/chapters-by-city/${city}`,
+        `${BASE_URL}chapters/chapters-by-city/${city}`,
       );
+      console.log('Fetching chapters for city:', city);
 
       const json = await response.json();
 
       if (json.success) {
         setChapters(json.data);
+
+        if (json.data.length === 0) {
+          setNoChapterFound(true);
+        }
       }
     } catch (error) {
       console.log(error);
@@ -285,6 +289,14 @@ const SelectChapterScreen = ({ navigation }) => {
                 paddingBottom: 50,
               }}
             />
+          </View>
+        )}
+
+        {noChapterFound && !loading && (
+          <View style={styles.section}>
+            <Text style={styles.noChapterText}>
+              No chapters found in this city
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -856,5 +868,14 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '900',
+  },
+
+  noChapterText: {
+    color: '#6B7280',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 30,
+    paddingHorizontal: 20,
   },
 });

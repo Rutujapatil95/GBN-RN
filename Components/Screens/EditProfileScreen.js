@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 
 import {
   View,
@@ -12,13 +12,15 @@ import {
   TextInput,
   Platform,
   Alert,
+  Keyboard,
 } from 'react-native';
+import { BASE_URL } from '@env';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { launchImageLibrary } from 'react-native-image-picker';
 
-const BASE_URL = 'http://82.112.230.61:5001';
+// const BASE_URL = 'http://192.168.14.149:5001';
 
 const EditProfileScreen = () => {
   const [expandedSection, setExpandedSection] = useState(null);
@@ -28,6 +30,7 @@ const EditProfileScreen = () => {
   const [coverImage, setCoverImage] = useState(null);
 
   const [saving, setSaving] = useState(false);
+  const [userId, setUserId] = useState('');
 
   const [profileForm, setProfileForm] = useState({
     name: '',
@@ -66,13 +69,15 @@ const EditProfileScreen = () => {
     try {
       const token = await AsyncStorage.getItem('accessToken');
 
-      const res = await axios.get(`${BASE_URL}/api/member/profile`, {
+      const res = await axios.get(`${BASE_URL}member/profile`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
       const user = res.data.data;
+
+      setUserId(user._id);
 
       setProfileForm({
         ...profileForm,
@@ -174,28 +179,101 @@ const EditProfileScreen = () => {
 
       const token = await AsyncStorage.getItem('accessToken');
 
-      await axios.put(
-        `${BASE_URL}/api/member/profile`,
+      const formData = new FormData();
+
+      Object.keys(profileForm).forEach(key => {
+        formData.append(key, profileForm[key] || '');
+      });
+
+      if (profileImage) {
+        formData.append('profileImage', {
+          uri: profileImage,
+          type: 'image/jpeg',
+          name: 'profile.jpg',
+        });
+      }
+
+      if (coverImage) {
+        formData.append('coverImage', {
+          uri: coverImage,
+          type: 'image/jpeg',
+          name: 'cover.jpg',
+        });
+      }
+
+      await axios.put(`${BASE_URL}member/profile`, formData, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      Alert.alert('Success', 'Profile updated successfully');
+    } catch (error) {
+      console.log(error);
+      Alert.alert('Error', 'Failed to update profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const deleteProfile = async () => {
+    Alert.alert(
+      'Delete Account',
+      'Do you really want to delete your account?',
+      [
         {
-          ...profileForm,
-          profileImage,
-          coverImage,
+          text: 'Cancel',
+          style: 'cancel',
         },
         {
-          headers: {
-            Authorization: `Bearer ${token}`,
+          text: 'Continue',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              '⚠️ Final Warning',
+              'This process is irreversible.\n\nAre you absolutely sure you want to delete this account?',
+              [
+                {
+                  text: 'No, Keep Account',
+                  style: 'cancel',
+                },
+                {
+                  text: 'Yes, Delete Forever',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      const token = await AsyncStorage.getItem('accessToken');
+
+                      await axios.put(
+                        `${BASE_URL}member/delete/${userId}`,
+                        {},
+                        {
+                          headers: {
+                            Authorization: `Bearer ${token}`,
+                          },
+                        },
+                      );
+
+                      Alert.alert(
+                        'Account Deleted',
+                        'Your account has been deleted successfully.',
+                      );
+
+                      await AsyncStorage.clear();
+
+                      // navigation.replace('Login');
+                    } catch (error) {
+                      console.log(error.response?.data);
+                      Alert.alert('Error', 'Failed to delete account');
+                    }
+                  },
+                },
+              ],
+            );
           },
         },
-      );
-
-      Alert.alert('Success', 'Your profile updated successfully');
-    } catch (err) {
-      console.log(err);
-
-      Alert.alert('Error', 'Failed to update');
-    }
-
-    setSaving(false);
+      ],
+    );
   };
 
   const SectionCard = ({
@@ -207,12 +285,13 @@ const EditProfileScreen = () => {
   }) => {
     const isOpen = expandedSection === sectionKey;
 
+    const handleSectionPress = useCallback(() => {
+      setExpandedSection(isOpen ? null : sectionKey);
+    }, [isOpen, sectionKey]);
+
     return (
       <View style={styles.sectionCard}>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => setExpandedSection(isOpen ? null : sectionKey)}
-        >
+        <TouchableOpacity activeOpacity={0.7} onPress={handleSectionPress}>
           <View style={styles.sectionTop}>
             <View style={{ flex: 1 }}>
               <Text style={styles.sectionTitle}>{title}</Text>
@@ -242,16 +321,19 @@ const EditProfileScreen = () => {
 
         <TextInput
           multiline={multiline}
-          textAlignVertical="top"
+          textAlignVertical={multiline ? 'top' : 'center'}
           placeholder={`Enter ${label}`}
           placeholderTextColor="#9CA3AF"
           value={profileForm[key]}
+          editable={true}
+          scrollEnabled={true}
+          selectTextOnFocus={false}
           style={[styles.input, multiline && { height: 110, paddingTop: 14 }]}
           onChangeText={text =>
-            setProfileForm({
-              ...profileForm,
+            setProfileForm(prevState => ({
+              ...prevState,
               [key]: text,
-            })
+            }))
           }
         />
       </View>
@@ -265,8 +347,32 @@ const EditProfileScreen = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 24 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        scrollEnabled={true}
+        nestedScrollEnabled={true}
       >
         {/* COVER IMAGE */}
+
+        {coverImage && (
+          <TouchableOpacity
+            onPress={() => setCoverImage(null)}
+            style={{
+              position: 'absolute',
+              top: 20,
+              right: 20,
+              backgroundColor: 'red',
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              justifyContent: 'center',
+              alignItems: 'center',
+              zIndex: 999,
+            }}
+          >
+            <Text style={{ color: '#fff', fontWeight: 'bold' }}>✕</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           activeOpacity={0.85}
@@ -297,6 +403,26 @@ const EditProfileScreen = () => {
           {/* PROFILE INFO CARD */}
           <View style={styles.profileInfoCard}>
             {/* LEFT SIDE - PROFILE IMAGE */}
+
+            {profileImage && (
+              <TouchableOpacity
+                onPress={() => setProfileImage(null)}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  backgroundColor: 'red',
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  zIndex: 999,
+                }}
+              >
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>✕</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               activeOpacity={0.85}
               style={styles.profileImageContainer}
@@ -490,6 +616,9 @@ const EditProfileScreen = () => {
           <Text style={styles.saveButtonText}>
             {saving ? 'Updating Profile...' : 'Save Professional Profile'}
           </Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.deleteButton} onPress={deleteProfile}>
+          <Text style={styles.deleteButtonText}>Delete Profile</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -883,5 +1012,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: 0.4,
+  },
+  deleteButton: {
+    height: 56,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 30,
+    backgroundColor: '#DC2626',
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
   },
 });

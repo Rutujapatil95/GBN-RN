@@ -16,7 +16,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '@env';
-const rawApiUrl = BASE_URL || '82.112.230.61:5001/api/';
+
+const rawApiUrl = BASE_URL ;
 const API_URL = rawApiUrl.startsWith('http')
   ? rawApiUrl
   : `http://${rawApiUrl}`;

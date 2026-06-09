@@ -18,14 +18,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { useNavigation } from '@react-navigation/native';
 import PreviewScreen from './PreviewScreen';
+import { BASE_URL } from '@env';
 
 const LOCAL_BACKEND_HOST = Platform.select({
-  android: 'http://82.112.230.61',
-  ios: 'http://82.112.230.61',
-  default: 'http://82.112.230.61',
+  android: 'http://192.168.14.149',
+  ios: 'http://192.168.14.149',
+  default: 'http://192.168.14.149',
 });
 
-const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
+// const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
 const PYTHON_URL = `${LOCAL_BACKEND_HOST}:5002`;
 
 const AccountScreen = () => {
@@ -387,13 +388,16 @@ const AccountScreen = () => {
     }
   };
 
+  const getPublicWebsiteUrl = slug =>
+    `${BASE_URL.replace(/\/api\/?$/, '')}/site/${slug}`;
+
   const shareWebsite = () => {
     if (!websiteSlug) {
       Alert.alert('Please save your website first');
       return;
     }
 
-    const url = `${BASE_URL}/site/${websiteSlug}`;
+    const url = getPublicWebsiteUrl(websiteSlug);
     Share.share({ message: `Check my website: ${url}` });
   };
 

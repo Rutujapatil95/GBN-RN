@@ -1,4 +1,3 @@
-const path = require('path');
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
 
 /**
@@ -7,12 +6,6 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
  *
  * @type {import('@react-native/metro-config').MetroConfig}
  */
-const projectRoot = __dirname;
-const watchFolders = [path.resolve(projectRoot, 'node_modules')];
+const config = {};
 
-const config = {
-  projectRoot,
-  watchFolders,
-};
-
-module.exports = mergeConfig(getDefaultConfig(projectRoot), config);
+module.exports = mergeConfig(getDefaultConfig(__dirname), config);

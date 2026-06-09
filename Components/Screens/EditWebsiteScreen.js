@@ -27,16 +27,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import { useNavigation } from '@react-navigation/native';
+import { BASE_URL } from '@env';
 
 const { width } = Dimensions.get('window');
 
-const LOCAL_BACKEND_HOST = Platform.select({
-  android: 'http://82.112.230.61',
-  ios: 'http://82.112.230.61',
-  default: 'http://82.112.230.61',
-});
+// const LOCAL_BACKEND_HOST = Platform.select({
+//   android: 'http://192.168.14.149',
+//   ios: 'http://192.168.14.149',
+//   default: 'http://192.168.14.149',
+// });
 
-const BASE_URL = `${LOCAL_BACKEND_HOST}:5001`;
+
 
 const EditWebsiteScreen = () => {
   const navigation = useNavigation();
@@ -79,7 +80,7 @@ const EditWebsiteScreen = () => {
   const [newVideoItem, setNewVideoItem] = useState({
     title: '',
     description: '',
-    videoUrl: '',
+    video: null,
     thumbnail: null,
   });
 
@@ -125,90 +126,149 @@ const EditWebsiteScreen = () => {
     }
   };
 
+  const getAssetUrl = uri => {
+    if (!uri) return null;
+
+    if (
+      uri.startsWith('http://') ||
+      uri.startsWith('http://') ||
+      uri.startsWith('file://') ||
+      uri.startsWith('content://')
+    ) {
+      return uri;
+    }
+
+    const host = BASE_URL.replace(/\/api\/?$/, '');
+    return `${host}${uri.startsWith('/') ? '' : '/'}${uri}`;
+  };
+
+  const uploadMedia = async (asset, type) => {
+    if (!asset?.uri) return null;
+
+    const formData = new FormData();
+    formData.append('file', {
+      uri: asset.uri,
+      type: asset.type || (type === 'video' ? 'video/mp4' : 'image/jpeg'),
+      name: asset.fileName || (type === 'video' ? 'video.mp4' : 'image.jpg'),
+    });
+
+    try {
+      const uploadUrl = `${BASE_URL}website/${
+        type === 'video' ? 'upload-video' : 'upload-image'
+      }`;
+      const response = await axios.post(uploadUrl, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      return response?.data?.url || null;
+    } catch (err) {
+      console.log('MEDIA UPLOAD ERROR:', err?.response?.data || err);
+      Alert.alert(
+        'Upload Failed',
+        'Unable to upload media. Please try again or check your network.',
+      );
+      return null;
+    }
+  };
+
+  const normalizeImage = image => {
+    if (!image) return null;
+
+    if (typeof image === 'string') {
+      return { uri: getAssetUrl(image) };
+    }
+
+    if (typeof image === 'object' && image.uri) {
+      return {
+        uri: getAssetUrl(image.uri),
+        type: image.type,
+        name: image.name,
+      };
+    }
+
+    return null;
+  };
+
+  const normalizeItems = items =>
+    (items || []).map(item => ({
+      ...item,
+      image: normalizeImage(item?.image),
+    }));
+
   const fetchWebsite = async id => {
     try {
-      const res = await axios.get(`${BASE_URL}/api/website/website/${id}`);
+      const res = await axios.get(`${BASE_URL}website/website/${id}`);
 
       console.log('WEBSITE API RESPONSE:', res.data);
 
-      const site = res.data.website;
+      const site = res.data.website || {};
+      const userData = res.data.user || {};
 
-      const userData = res.data.user;
+      console.log('USER DATA:', userData);
+      console.log('COMPANY LOGO:', userData?.companyLogo);
+      console.log('SITE LOGO:', site?.logo);
+
+      const logoImage =
+        normalizeImage(site?.logo) || normalizeImage(userData?.companyLogo);
+
+      console.log('FINAL LOGO IMAGE:', logoImage);
+
+      setLogo(logoImage);
 
       setEditWebsiteForm({
-        // ================= BASIC =================
-
         company: site?.company || userData?.companyName || '',
-
-        services: site?.serviceItems || [],
-
+        services: normalizeItems(site?.serviceItems),
         about: site?.about || userData?.aboutBusiness || '',
-
         theme: site?.theme || 'Modern',
 
-        // ================= HERO =================
-
         heroTitle: site?.heroTitle || userData?.uniqueBusiness || '',
-
         heroHighlight: site?.heroHighlight || userData?.tagline || '',
-
         heroDescription: site?.heroDescription || userData?.expertise || '',
-
         heroVideo: site?.heroVideo || null,
 
-        // ================= BUSINESS DETAILS =================
-
         tagline: site?.tagline || userData?.tagline || '',
-
         expertise: site?.expertise || userData?.expertise || '',
-
         uniqueBusiness: site?.uniqueBusiness || userData?.uniqueBusiness || '',
-
         industry: site?.industry || userData?.industry || '',
-
         businessCategory:
           site?.businessCategory || userData?.businessCategory || '',
-
         growthOpportunities:
           site?.growthOpportunities || userData?.growthOpportunities || '',
-
         website: site?.website || userData?.website || '',
-
         linkedin: site?.linkedin || userData?.linkedin || '',
-
         instagram: site?.instagram || userData?.instagram || '',
-
         city: site?.city || userData?.city || '',
       });
-
-      // ================= WEBSITE SLUG =================
 
       if (site?.slug) {
         setWebsiteSlug(site.slug);
       }
 
-      // ================= PRODUCTS =================
-
-      setProductItems(site?.productItems || []);
-
-      // ================= VIDEOS =================
-
+      setProductItems(normalizeItems(site?.productItems || []));
       setVideoItems(site?.videoItems || []);
 
       if (site?.heroVideo) {
         setHeroVideo({ uri: site.heroVideo });
       }
 
-      // ================= CONTACT =================
-
       if (site?.contactItems?.length > 0) {
         setNewContactItem({
           email: site.contactItems[0]?.email || '',
-
           phone: site.contactItems[0]?.phone || '',
-
           address: site.contactItems[0]?.address || '',
         });
+      }
+
+      if (!site?.html || site.html.trim() === '') {
+        console.log('⚠️ HTML missing, regenerating...');
+        try {
+          await axios.post(`${BASE_URL}website/regenerate-html/${id}`);
+          console.log('✅ HTML regenerated');
+        } catch (err) {
+          console.log('⚠️ HTML regeneration failed', err);
+        }
       }
     } catch (err) {
       console.log('FETCH WEBSITE ERROR:', err?.response?.data || err);
@@ -222,15 +282,22 @@ const EditWebsiteScreen = () => {
       {
         mediaType: 'photo',
       },
-      response => {
+      async response => {
         if (response.didCancel) return;
 
         const asset = response.assets?.[0];
 
         if (!asset) return;
 
+        const uploadedUrl = await uploadMedia(asset, 'image');
+
+        console.log('================================');
+        console.log('UPLOADED URL:', uploadedUrl);
+        console.log('================================');
+        if (!uploadedUrl) return;
+
         setLogo({
-          uri: asset.uri,
+          uri: uploadedUrl,
           type: asset.type,
           name: asset.fileName || 'logo.jpg',
         });
@@ -243,17 +310,20 @@ const EditWebsiteScreen = () => {
       {
         mediaType: 'photo',
       },
-      response => {
+      async response => {
         if (response.didCancel) return;
 
         const asset = response.assets?.[0];
 
         if (!asset) return;
 
+        const uploadedUrl = await uploadMedia(asset, 'image');
+        if (!uploadedUrl) return;
+
         setNewServiceItem(prev => ({
           ...prev,
           image: {
-            uri: asset.uri,
+            uri: uploadedUrl,
             type: asset.type,
             name: asset.fileName || 'service.jpg',
           },
@@ -267,17 +337,20 @@ const EditWebsiteScreen = () => {
       {
         mediaType: 'photo',
       },
-      response => {
+      async response => {
         if (response.didCancel) return;
 
         const asset = response.assets?.[0];
 
         if (!asset) return;
 
+        const uploadedUrl = await uploadMedia(asset, 'image');
+        if (!uploadedUrl) return;
+
         setNewProductItem(prev => ({
           ...prev,
           image: {
-            uri: asset.uri,
+            uri: uploadedUrl,
             type: asset.type,
             name: asset.fileName || 'product.jpg',
           },
@@ -286,48 +359,106 @@ const EditWebsiteScreen = () => {
     );
   };
 
-  const pickHeroVideo = async () => {
-    launchImageLibrary(
-      {
-        mediaType: 'video',
-      },
-      response => {
-        if (response.didCancel) return;
+const pickHeroVideo = async () => {
+  launchImageLibrary(
+    {
+      mediaType: 'video',
+    },
+    async response => {
+      console.log('VIDEO RESPONSE:', JSON.stringify(response, null, 2));
 
-        const asset = response.assets?.[0];
+      if (response.didCancel) {
+        console.log('USER CANCELLED VIDEO PICKER');
+        return;
+      }
 
-        if (!asset) return;
+      const asset = response.assets?.[0];
 
-        setHeroVideo({
-          uri: asset.uri,
+      if (!asset) {
+        console.log('NO VIDEO ASSET FOUND');
+        Alert.alert('Error', 'No video selected');
+        return;
+      }
+
+      console.log('SELECTED VIDEO:', asset);
+
+      Alert.alert('Info', 'Uploading video...');
+
+      const uploadedUrl = await uploadMedia(asset, 'video');
+
+      console.log('VIDEO URL FROM SERVER:', uploadedUrl);
+
+      if (!uploadedUrl) {
+        Alert.alert('Error', 'Video upload failed');
+        return;
+      }
+
+      setHeroVideo({
+        uri: uploadedUrl,
+        type: asset.type,
+        name: asset.fileName || 'video.mp4',
+      });
+
+      setEditWebsiteForm(prev => ({
+        ...prev,
+        heroVideo: uploadedUrl,
+      }));
+
+      console.log('HERO VIDEO SAVED:', uploadedUrl);
+
+      Alert.alert('Success', 'Video uploaded successfully');
+    },
+  );
+};
+const pickVideo = async () => {
+  launchImageLibrary(
+    {
+      mediaType: 'video',
+    },
+    async response => {
+      if (response.didCancel) return;
+
+      const asset = response.assets?.[0];
+
+      if (!asset) return;
+
+      const uploadedUrl = await uploadMedia(asset, 'video');
+
+      console.log('VIDEO ITEM URL:', uploadedUrl);
+
+      if (!uploadedUrl) return;
+
+      setNewVideoItem(prev => ({
+        ...prev,
+        video: {
+          uri: uploadedUrl,
           type: asset.type,
           name: asset.fileName || 'video.mp4',
-        });
-
-        setEditWebsiteForm(prev => ({
-          ...prev,
-          heroVideo: asset.uri,
-        }));
-      },
-    );
-  };
+        },
+      }));
+    },
+  );
+};
 
   const pickVideoThumbnail = async () => {
     launchImageLibrary(
       {
         mediaType: 'photo',
       },
-      response => {
+      async response => {
         if (response.didCancel) return;
 
         const asset = response.assets?.[0];
 
         if (!asset) return;
 
+        const uploadedUrl = await uploadMedia(asset, 'image');
+        if (!uploadedUrl) return;
+
         setNewVideoItem(prev => ({
           ...prev,
           thumbnail: {
-            uri: asset.uri,
+            uri: uploadedUrl,
             type: asset.type,
             name: asset.fileName || 'thumbnail.jpg',
           },
@@ -374,11 +505,10 @@ const EditWebsiteScreen = () => {
   // ================= VIDEOS =================
 
   const addVideo = () => {
-    if (!newVideoItem.title || !newVideoItem.videoUrl) {
-      Alert.alert('Error', 'Please enter video title and URL');
+    if (!newVideoItem.title || !newVideoItem.video) {
+      Alert.alert('Error', 'Please select a video');
       return;
     }
-
     setVideoItems(prev => [
       ...prev,
       {
@@ -390,7 +520,7 @@ const EditWebsiteScreen = () => {
     setNewVideoItem({
       title: '',
       description: '',
-      videoUrl: '',
+      video: null,
       thumbnail: null,
     });
   };
@@ -495,6 +625,8 @@ const EditWebsiteScreen = () => {
 
         city: editWebsiteForm.city,
 
+        logo: logo?.uri || logo || null,
+
         // ================= CONTACT =================
 
         contactItems: [
@@ -510,10 +642,7 @@ const EditWebsiteScreen = () => {
 
       console.log('WEBSITE PAYLOAD:', payload);
 
-      const res = await axios.post(
-        `${BASE_URL}/api/website/save-website`,
-        payload,
-      );
+      const res = await axios.post(`${BASE_URL}website/save-website`, payload);
 
       console.log('SAVE RESPONSE:', res.data);
 
@@ -531,6 +660,9 @@ const EditWebsiteScreen = () => {
     setSavingWebsite(false);
   };
 
+  const getPublicWebsiteUrl = slug =>
+    `${BASE_URL.replace(/\/api\/?$/, '')}/site/${slug}`;
+
   // ================= PREVIEW =================
 
   const previewWebsite = () => {
@@ -543,7 +675,7 @@ const EditWebsiteScreen = () => {
       return;
     }
 
-    const url = `${BASE_URL}/site/${websiteSlug}`;
+    const url = getPublicWebsiteUrl(websiteSlug);
 
     Linking.openURL(url).catch(err =>
       Alert.alert('Error', 'Cannot open website URL'),
@@ -559,7 +691,7 @@ const EditWebsiteScreen = () => {
       return;
     }
 
-    const url = `${BASE_URL}/site/${websiteSlug}`;
+    const url = getPublicWebsiteUrl(websiteSlug);
 
     Share.share({
       message: `Check my website ${url}`,
@@ -574,6 +706,7 @@ const EditWebsiteScreen = () => {
         showsVerticalScrollIndicator={false}
         bounces={true}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={{
           paddingBottom: 120,
           flexGrow: 1,
@@ -773,12 +906,7 @@ const EditWebsiteScreen = () => {
             onPress={pickLogo}
           >
             {logo ? (
-              <Image
-                source={{
-                  uri: logo.uri,
-                }}
-                style={styles.logo}
-              />
+              <Image source={logo} style={styles.logo} resizeMode="contain" />
             ) : (
               <>
                 <Text style={styles.logoPickerIcon}>⬆️</Text>
@@ -836,18 +964,17 @@ const EditWebsiteScreen = () => {
             }
           />
 
-          <TextInput
-            style={styles.input}
-            placeholder="Video URL (YouTube, Vimeo, etc.)"
-            placeholderTextColor="#94A3B8"
-            value={newVideoItem.videoUrl}
-            onChangeText={text =>
-              setNewVideoItem(prev => ({
-                ...prev,
-                videoUrl: text,
-              }))
-            }
-          />
+          <TouchableOpacity
+            activeOpacity={0.9}
+            style={styles.videoPicker}
+            onPress={pickVideo}
+          >
+            <Text style={styles.videoPickerIcon}>🎥</Text>
+
+            <Text style={styles.videoPickerText}>
+              {newVideoItem.video ? 'Video Selected ✓' : 'Upload Video'}
+            </Text>
+          </TouchableOpacity>
 
           <TextInput
             style={[styles.input, styles.multiInput]}
@@ -910,8 +1037,6 @@ const EditWebsiteScreen = () => {
 
                   <Text style={styles.videoCardDesc}>{item.description}</Text>
 
-                  <Text style={styles.videoUrl}>📹 {item.videoUrl}</Text>
-
                   <TouchableOpacity
                     activeOpacity={0.9}
                     style={styles.removeBtn}
@@ -964,9 +1089,7 @@ const EditWebsiteScreen = () => {
               >
                 {newServiceItem.image ? (
                   <Image
-                    source={{
-                      uri: newServiceItem.image.uri,
-                    }}
+                    source={normalizeImage(newServiceItem.image)}
                     style={styles.serviceImage}
                   />
                 ) : (
@@ -988,9 +1111,7 @@ const EditWebsiteScreen = () => {
                 <View key={index} style={styles.serviceCard}>
                   {item.image && (
                     <Image
-                      source={{
-                        uri: item.image.uri,
-                      }}
+                      source={normalizeImage(item.image)}
                       style={styles.cardImage}
                     />
                   )}
@@ -1065,9 +1186,7 @@ const EditWebsiteScreen = () => {
               >
                 {newProductItem.image ? (
                   <Image
-                    source={{
-                      uri: newProductItem.image.uri,
-                    }}
+                    source={normalizeImage(newProductItem.image)}
                     style={styles.serviceImage}
                   />
                 ) : (

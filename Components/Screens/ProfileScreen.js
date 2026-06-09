@@ -17,6 +17,7 @@ import {
 
 import { launchImageLibrary } from 'react-native-image-picker';
 import axios from 'axios';
+import { BASE_URL } from '@env';
 
 if (
   Platform.OS === 'android' &&
@@ -38,7 +39,7 @@ const ProfileScreen = ({ route }) => {
   const fetchProfile = async () => {
     try {
       const response = await axios.get(
-        `http://82.112.230.61:5001/api/member/${userId}`,
+        `${BASE_URL}member/${userId}`,
       );
 
       console.log('FULL API RESPONSE:', JSON.stringify(response.data, null, 2));
@@ -300,7 +301,7 @@ const ProfileScreen = ({ route }) => {
                 let url = '';
 
                 if (user?.websiteSlug) {
-                  url = `http://82.112.230.61:5001/site/${user.websiteSlug}`;
+                  url = `http://192.168.14.149:5001/site/${user.websiteSlug}`;
                 } else if (user?.website) {
                   url = user.website;
 
@@ -323,7 +324,7 @@ const ProfileScreen = ({ route }) => {
 
                 <Text style={styles.topValue}>
                   {user?.websiteSlug
-                    ? `http://82.112.230.61:5001/site/${user.websiteSlug}`
+                    ? `http://192.168.14.149:5001/site/${user.websiteSlug}`
                     : user?.website || 'Not Added'}
                 </Text>
               </View>

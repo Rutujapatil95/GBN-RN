@@ -1,4 +1,4 @@
-package com.gbn
+package com.growbusinessnetwork
 
 import android.app.Application
 import com.facebook.react.PackageList

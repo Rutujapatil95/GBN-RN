@@ -1,4 +1,4 @@
-package com.gbn
+package com.growbusinessnetwork
 
 import android.os.Bundle
 import android.view.WindowManager
@@ -21,7 +21,7 @@ class MainActivity : ReactActivity() {
         super.onCreate(null)
     }
 
-    override fun getMainComponentName(): String = "GBN"
+    override fun getMainComponentName(): String = "BusinessGrowNetwork"
 
     override fun createReactActivityDelegate(): ReactActivityDelegate =
         DefaultReactActivityDelegate(
