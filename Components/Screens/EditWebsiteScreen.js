@@ -37,8 +37,6 @@ const { width } = Dimensions.get('window');
 //   default: 'http://192.168.14.149',
 // });
 
-
-
 const EditWebsiteScreen = () => {
   const navigation = useNavigation();
 
@@ -359,86 +357,86 @@ const EditWebsiteScreen = () => {
     );
   };
 
-const pickHeroVideo = async () => {
-  launchImageLibrary(
-    {
-      mediaType: 'video',
-    },
-    async response => {
-      console.log('VIDEO RESPONSE:', JSON.stringify(response, null, 2));
+  const pickHeroVideo = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'video',
+      },
+      async response => {
+        console.log('VIDEO RESPONSE:', JSON.stringify(response, null, 2));
 
-      if (response.didCancel) {
-        console.log('USER CANCELLED VIDEO PICKER');
-        return;
-      }
+        if (response.didCancel) {
+          console.log('USER CANCELLED VIDEO PICKER');
+          return;
+        }
 
-      const asset = response.assets?.[0];
+        const asset = response.assets?.[0];
 
-      if (!asset) {
-        console.log('NO VIDEO ASSET FOUND');
-        Alert.alert('Error', 'No video selected');
-        return;
-      }
+        if (!asset) {
+          console.log('NO VIDEO ASSET FOUND');
+          Alert.alert('Error', 'No video selected');
+          return;
+        }
 
-      console.log('SELECTED VIDEO:', asset);
+        console.log('SELECTED VIDEO:', asset);
 
-      Alert.alert('Info', 'Uploading video...');
+        Alert.alert('Info', 'Uploading video...');
 
-      const uploadedUrl = await uploadMedia(asset, 'video');
+        const uploadedUrl = await uploadMedia(asset, 'video');
 
-      console.log('VIDEO URL FROM SERVER:', uploadedUrl);
+        console.log('VIDEO URL FROM SERVER:', uploadedUrl);
 
-      if (!uploadedUrl) {
-        Alert.alert('Error', 'Video upload failed');
-        return;
-      }
+        if (!uploadedUrl) {
+          Alert.alert('Error', 'Video upload failed');
+          return;
+        }
 
-      setHeroVideo({
-        uri: uploadedUrl,
-        type: asset.type,
-        name: asset.fileName || 'video.mp4',
-      });
-
-      setEditWebsiteForm(prev => ({
-        ...prev,
-        heroVideo: uploadedUrl,
-      }));
-
-      console.log('HERO VIDEO SAVED:', uploadedUrl);
-
-      Alert.alert('Success', 'Video uploaded successfully');
-    },
-  );
-};
-const pickVideo = async () => {
-  launchImageLibrary(
-    {
-      mediaType: 'video',
-    },
-    async response => {
-      if (response.didCancel) return;
-
-      const asset = response.assets?.[0];
-
-      if (!asset) return;
-
-      const uploadedUrl = await uploadMedia(asset, 'video');
-
-      console.log('VIDEO ITEM URL:', uploadedUrl);
-
-      if (!uploadedUrl) return;
-
-      setNewVideoItem(prev => ({
-        ...prev,
-        video: {
+        setHeroVideo({
           uri: uploadedUrl,
           type: asset.type,
           name: asset.fileName || 'video.mp4',
-        },
-      }));
-    },
-  );
-};
+        });
+
+        setEditWebsiteForm(prev => ({
+          ...prev,
+          heroVideo: uploadedUrl,
+        }));
+
+        console.log('HERO VIDEO SAVED:', uploadedUrl);
+
+        Alert.alert('Success', 'Video uploaded successfully');
+      },
+    );
+  };
+  const pickVideo = async () => {
+    launchImageLibrary(
+      {
+        mediaType: 'video',
+      },
+      async response => {
+        if (response.didCancel) return;
+
+        const asset = response.assets?.[0];
+
+        if (!asset) return;
+
+        const uploadedUrl = await uploadMedia(asset, 'video');
+
+        console.log('VIDEO ITEM URL:', uploadedUrl);
+
+        if (!uploadedUrl) return;
+
+        setNewVideoItem(prev => ({
+          ...prev,
+          video: {
+            uri: uploadedUrl,
+            type: asset.type,
+            name: asset.fileName || 'video.mp4',
+          },
+        }));
+      },
+    );
+  };
 
   const pickVideoThumbnail = async () => {
     launchImageLibrary(
@@ -566,6 +564,15 @@ const pickVideo = async () => {
     setSavingWebsite(true);
 
     try {
+      // ================= FORMAT VIDEOS =================
+      const formattedVideoItems = videoItems.map(item => ({
+        title: item.title || '',
+        description: item.description || '',
+        videoUrl: item.videoUrl || item.video?.uri || item.video || '',
+        thumbnail: item.thumbnail?.uri || item.thumbnail || '',
+        platform: item.platform || '',
+      }));
+
       const payload = {
         // ================= BASIC =================
 
@@ -601,7 +608,7 @@ const pickVideo = async () => {
 
         // ================= VIDEOS =================
 
-        videoItems,
+        videoItems: formattedVideoItems,
 
         // ================= BUSINESS DETAILS =================
 
